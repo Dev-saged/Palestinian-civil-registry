@@ -97,7 +97,7 @@ class _SearchScreenState extends State<SearchScreen> {
                           ),
                     border: InputBorder.none,
                     isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(vertical: 14),
+                    contentPadding: const EdgeInsets.symmetric(vertical: 10),
                   ),
                 ),
                 if (reading.isNotEmpty) ...[
@@ -109,28 +109,23 @@ class _SearchScreenState extends State<SearchScreen> {
           ),
         ),
         const SizedBox(height: 12),
+        // زر رئيسي واحد يفعل شيئاً فعلاً: بلا قاعدة، المهمة هي استيرادها لا البحث.
         StaggeredEntrance(
           index: 1,
           child: FilledButton(
-            onPressed: widget.hasDatabase && _smart.text.trim().isNotEmpty
-                ? () => Haptics.confirm(context)
-                : null,
+            onPressed: widget.hasDatabase
+                ? (_smart.text.trim().isEmpty ? null : () => Haptics.confirm(context))
+                : () => Haptics.tick(context),
             style: FilledButton.styleFrom(
               minimumSize: const Size.fromHeight(52),
               textStyle: t.textTheme.titleMedium,
             ),
-            child: const Text('ابحث'),
+            child: Text(widget.hasDatabase ? 'ابحث' : 'اختر ملف قاعدة السجل'),
           ),
         ),
         if (!widget.hasDatabase) ...[
-          const SizedBox(height: 8),
-          StaggeredEntrance(
-            index: 2,
-            child: Text(
-              'اختر ملف قاعدة السجل من الإعدادات ليعمل البحث. التطبيق يعمل بلا إنترنت.',
-              style: t.textTheme.bodySmall,
-            ),
-          ),
+          const SizedBox(height: 28),
+          StaggeredEntrance(index: 2, child: _FirstRunSteps()),
         ],
         const SizedBox(height: 24),
         StaggeredEntrance(
@@ -208,11 +203,7 @@ class _AdvancedSection extends StatelessWidget {
                 const SizedBox(width: 6),
                 Text('تسعة حقول', style: t.textTheme.labelSmall),
                 const Spacer(),
-                AnimatedRotation(
-                  turns: open ? 0.25 : 0,
-                  duration: context.motionEnabled ? MotionSpecs.press : Duration.zero,
-                  child: AppIcon(AppIconData.chevron, size: 18, color: b.mute),
-                ),
+                AppIcon(open ? AppIconData.close : AppIconData.add, size: 18, color: b.mute),
               ],
             ),
           ),
@@ -324,6 +315,62 @@ class _Field extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// ما يحدث عند اختيار الملف — ثلاث خطوات، تملأ الشاشة بما هو صحيح لا بحشو.
+class _FirstRunSteps extends StatelessWidget {
+  static const _steps = [
+    ('اختر الملف', 'ملف SQLite من ذاكرة الهاتف — لا يُنسخ داخل التطبيق ولا يُرفع لأي مكان'),
+    ('يُفحص', 'الجداول والأعمدة السبعة عشر، وعدد السجلات قبل أي تغيير'),
+    ('يُفهرس', 'الفهارس وFTS5 مرة واحدة — يمكن قطعها وتُستأنف من نقطتها'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final b = context.brand;
+    final t = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('أول خطوة', style: t.textTheme.labelLarge),
+        const SizedBox(height: 12),
+        for (var i = 0; i < _steps.length; i++)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 14),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 26,
+                  height: 26,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: b.accent.withValues(alpha: 0.14),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Text(
+                    '${i + 1}',
+                    style: t.textTheme.labelMedium
+                        ?.copyWith(color: b.accent, fontWeight: FontWeight.w600),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(_steps[i].$1, style: t.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
+                      const SizedBox(height: 2),
+                      Text(_steps[i].$2, style: t.textTheme.labelSmall),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }

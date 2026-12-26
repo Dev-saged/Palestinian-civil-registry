@@ -97,24 +97,27 @@ class _IconPainter extends CustomPainter {
           ..moveTo(4.5, 17)
           ..lineTo(5.5, 17);
       case AppIconData.settings:
+        // ترس: حلقة خارجية + ثمانية أسنان قصيرة + محور. الأسنان الطويلة بلا حلقة
+        // كانت تُقرأ شمساً لا ترساً.
         path
-          ..addOval(Rect.fromCircle(center: const Offset(12, 12), radius: 3))
-          ..moveTo(12, 3)
-          ..lineTo(12, 6)
-          ..moveTo(12, 18)
-          ..lineTo(12, 21)
-          ..moveTo(3, 12)
-          ..lineTo(6, 12)
-          ..moveTo(18, 12)
-          ..lineTo(21, 12)
-          ..moveTo(5.6, 5.6)
-          ..lineTo(7.8, 7.8)
-          ..moveTo(16.2, 16.2)
-          ..lineTo(18.4, 18.4)
-          ..moveTo(5.6, 18.4)
-          ..lineTo(7.8, 16.2)
-          ..moveTo(16.2, 7.8)
-          ..lineTo(18.4, 5.6);
+          ..addOval(Rect.fromCircle(center: const Offset(12, 12), radius: 7.2))
+          ..addOval(Rect.fromCircle(center: const Offset(12, 12), radius: 3.1))
+          ..moveTo(12, 2.6)
+          ..lineTo(12, 4.8)
+          ..moveTo(12, 19.2)
+          ..lineTo(12, 21.4)
+          ..moveTo(2.6, 12)
+          ..lineTo(4.8, 12)
+          ..moveTo(19.2, 12)
+          ..lineTo(21.4, 12)
+          ..moveTo(5.35, 5.35)
+          ..lineTo(6.9, 6.9)
+          ..moveTo(17.1, 17.1)
+          ..lineTo(18.65, 18.65)
+          ..moveTo(5.35, 18.65)
+          ..lineTo(6.9, 17.1)
+          ..moveTo(17.1, 6.9)
+          ..lineTo(18.65, 5.35);
       case AppIconData.add:
         path
           ..moveTo(12, 5)
