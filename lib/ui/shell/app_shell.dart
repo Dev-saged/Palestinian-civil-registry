@@ -6,6 +6,7 @@ import '../../update/update_banner.dart';
 import '../icons/app_icons.dart';
 import '../motion/motion.dart';
 import '../motion/staggered.dart';
+import '../search/search_screen.dart';
 
 /// هيكل التنقل: نفس الوجهات الخمس في الواجهة الحالية v3.5 — بحث · المفضلة ·
 /// القرابة · الإحصاءات · الجودة — والإعدادات ترس أعلى الشاشة لا وجهة سادسة
@@ -28,7 +29,7 @@ class _AppShellState extends State<AppShell> {
   int _index = 0;
 
   static const _destinations = <_Destination>[
-    _Destination('بحث', AppIconData.search, _SearchPage(key: ValueKey('search'))),
+    _Destination('بحث', AppIconData.search, SearchScreen(key: ValueKey('search'))),
     _Destination('المفضلة', AppIconData.star, _FavoritesPage(key: ValueKey('favorites'))),
     _Destination('القرابة', AppIconData.kinship, _KinshipPage(key: ValueKey('kinship'))),
     _Destination('الإحصاءات', AppIconData.stats, _StatsPage(key: ValueKey('stats'))),
@@ -136,50 +137,6 @@ class _Placeholder extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-class _SearchPage extends StatelessWidget {
-  const _SearchPage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final b = context.brand;
-    final theme = Theme.of(context);
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        StaggeredEntrance(
-          index: 0,
-          child: Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: b.card,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: b.line),
-            ),
-            child: Row(
-              children: [
-                AppIcon(AppIconData.search, size: 20, color: theme.colorScheme.primary),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'اسم كامل أو جزء منه، أو رقم هوية',
-                    style: theme.textTheme.bodyLarge?.copyWith(color: b.mute),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 28),
-        const _Placeholder(
-          icon: AppIconData.search,
-          title: 'لا قاعدة بيانات بعد',
-          hint: 'اختر ملف قاعدة السجل من الإعدادات لتبدأ البحث. التطبيق يعمل بلا إنترنت.',
-        ),
-      ],
     );
   }
 }
