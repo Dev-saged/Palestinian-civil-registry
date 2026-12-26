@@ -70,7 +70,7 @@ void main() {
       child: App(),
     ));
     await tester.pump();
-    expect(find.text('ابحث'), findsOneWidget);
+    expect(find.text('اختر ملف قاعدة السجل'), findsOneWidget);
   });
 
   testWidgets('directional icons mirror in RTL only', (tester) async {
