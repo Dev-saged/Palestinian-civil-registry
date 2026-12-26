@@ -34,10 +34,10 @@ void main() {
     await tester.pumpWidget(const App());
     await tester.pump(const Duration(seconds: 1));
     await tester.tap(find.text('المفضلة').last);
-    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
     expect(find.text('لا مفضلة بعد'), findsOneWidget);
     await tester.tap(find.text('الجودة').last);
-    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
     expect(find.text('جودة البيانات'), findsOneWidget);
   });
 

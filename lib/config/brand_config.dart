@@ -26,7 +26,7 @@ class BrandConfig {
 
   /// IBM Plex Sans Arabic مرفق في assets/fonts — بلا إنترنت يبقى الخط كما هو.
   /// (الواجهة القديمة كانت تطلبه من Google Fonts فيسقط لخط النظام بلا إنترنت.)
-  static const String? fontFamily = 'IBMPlexSansArabic';
+  static const String fontFamily = 'IBMPlexSansArabic';
 
   /// وحدات التطبيق — إطفاء أي مفتاح هنا يُخفي شاشته فعلياً (لا مفاتيح شكلية).
   static const List<String> enabledModules = [

@@ -24,16 +24,13 @@ final screens = <String, Future<void> Function(WidgetTester)>{
 };
 
 Future<void> _fonts() async {
-  final brand = BrandConfig.fontFamily;
-  if (brand != null) {
-    final manifest = await rootBundle.loadStructuredData('FontManifest.json', (s) async => s);
-    final paths = RegExp(r'"asset":"([^"]+)"').allMatches(manifest).map((m) => m.group(1)!);
-    final loader = FontLoader(brand);
-    for (final p in paths.where((p) => !p.startsWith('packages/') && !p.contains('MaterialIcons'))) {
-      loader.addFont(rootBundle.load(p));
-    }
-    await loader.load();
+  final manifest = await rootBundle.loadStructuredData('FontManifest.json', (s) async => s);
+  final paths = RegExp(r'"asset":"([^"]+)"').allMatches(manifest).map((m) => m.group(1)!);
+  final loader = FontLoader(BrandConfig.fontFamily);
+  for (final p in paths.where((p) => !p.startsWith('packages/') && !p.contains('MaterialIcons'))) {
+    loader.addFont(rootBundle.load(p));
   }
+  await loader.load();
   final system = FontLoader('Roboto');
   for (final f in Directory('test/fonts').listSync().whereType<File>().where((f) => f.path.endsWith('.ttf'))) {
     system.addFont(Future.value(ByteData.sublistView(f.readAsBytesSync())));
