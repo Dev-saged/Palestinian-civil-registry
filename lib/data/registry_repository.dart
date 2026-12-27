@@ -517,6 +517,19 @@ class RegistryRepository {
         more: rows.length > limit, reading: status == 'dead' ? 'المتوفون' : 'بحث متقدّم');
   }
 
+  /// حالة القاعدة لصفحة الإعدادات: العلاقات والأكواد ومكوّنات التجهيز الفعلية.
+  Map<String, Object?> health() {
+    final hasRel = _tableExists('Relations');
+    final cols = {for (final r in db.select('PRAGMA table_info(persons)')) r['name'] as String};
+    return {
+      'relations': hasRel ? db.select('SELECT COUNT(*) n FROM Relations').first['n'] as int : 0,
+      'codes': hasRel ? db.select('SELECT COUNT(DISTINCT CF_RELATIVE_CD) n FROM Relations').first['n'] as int : 0,
+      'normalized': cols.contains('CI_FIRST_N'),
+      'fts': hasFts,
+      'extended': hasExtended,
+    };
+  }
+
   /// المحافظات الموجودة فعلاً، لقائمة الاختيار.
   List<String> regions() => [
         for (final r in db.select(

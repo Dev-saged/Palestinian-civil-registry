@@ -8,6 +8,9 @@ import 'update_installer.dart';
 
 enum UpdateStage { idle, available, downloading, ready, permission, installing, failed }
 
+/// نتيجة آخر فحص يدوي/تلقائي، لعرضها في الإعدادات.
+enum CheckResult { none, upToDate, available, offline }
+
 /// التحديث كاملاً: تنزيل يُستأنف بعد انقطاع النت، فحص الملف، التثبيت، ثم حذف الملف.
 class UpdateManager extends ChangeNotifier {
   UpdateManager({
@@ -30,6 +33,15 @@ class UpdateManager extends ChangeNotifier {
   double progress = 0;
   String error = '';
 
+  /// فحص جارٍ الآن، ووقت آخر فحص ونتيجته.
+  bool checking = false;
+  DateTime? lastChecked;
+  CheckResult lastResult = CheckResult.none;
+
+  /// بايتات التنزيل: المنجز والكلي (صفر إن لم يُعرف الحجم).
+  int doneBytes = 0;
+  int totalBytes = 0;
+
   HttpClient? _client;
   int _run = 0;
   bool _disposed = false;
@@ -44,9 +56,25 @@ class UpdateManager extends ChangeNotifier {
   /// عند فتح التطبيق: يحذف ملفات النسخ المثبّتة، ويعرض نسخة نُزّلت سابقاً حتى بلا إنترنت.
   Future<void> start() async {
     if (defaultTargetPlatform != TargetPlatform.android) return;
+    await checkNow();
+  }
+
+  /// فحص يدوي (زر «افحص الآن» في الإعدادات) أو عند فتح التطبيق. لا يقطع تنزيلاً جارياً.
+  Future<CheckResult> checkNow() async {
+    if (checking || stage == UpdateStage.downloading || stage == UpdateStage.installing) return lastResult;
+    checking = true;
+    if (!_disposed) notifyListeners();
     final saved = await _cleanUp();
-    final found = await checker.check();
-    if (_disposed) return;
+    final (found, reached) = await checker.probe();
+    checking = false;
+    lastChecked = DateTime.now();
+    if (_disposed) return lastResult;
+    lastResult = found != null ? CheckResult.available : (reached ? CheckResult.upToDate : CheckResult.offline);
+    await _apply(found, saved);
+    return lastResult;
+  }
+
+  Future<void> _apply(UpdateInfo? found, UpdateInfo? saved) async {
     if (found != null) {
       info = found;
       await _cleanUp(keep: found.code);
@@ -55,6 +83,8 @@ class UpdateManager extends ChangeNotifier {
     } else if (saved != null) {
       info = saved;
       _set(UpdateStage.ready);
+    } else {
+      notifyListeners();
     }
   }
 
@@ -143,11 +173,14 @@ class UpdateManager extends ChangeNotifier {
       if (!resumed && res.statusCode != HttpStatus.ok) throw HttpException('HTTP ${res.statusCode}');
       if (!resumed) done = 0;
       final total = res.contentLength > 0 ? done + res.contentLength : 0;
+      totalBytes = total;
+      doneBytes = done;
       final out = part.openSync(mode: resumed ? FileMode.append : FileMode.write);
       try {
         await for (final chunk in res.timeout(const Duration(seconds: 30))) {
           out.writeFromSync(chunk);
           done += chunk.length;
+          doneBytes = done;
           final next = total > 0 ? done / total : 0.0;
           if (next - progress >= 0.01 || next < progress) {
             progress = next;

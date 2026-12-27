@@ -48,7 +48,10 @@ class _DeceasedPageState extends State<DeceasedPage> {
     widget.controller.run(Q.regions).then((r) {
       if (mounted) setState(() => _regions = r);
     }, onError: (_) {});
-    _apply();
+    // أول تحميل بعد أول إطار: _apply تلمس FocusScope وsetState.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _apply();
+    });
   }
 
   @override

@@ -72,4 +72,64 @@ void main() {
       await _shoot(tester, '90-update-$suffix');
     });
   }
+
+  for (final (name, stage) in [('91-update-sheet', UpdateStage.available), ('92-update-sheet-downloading', UpdateStage.downloading)]) {
+    testWidgets(name, (tester) async {
+      final m = UpdateManager()
+        ..info = const UpdateInfo(
+            version: '0.6.1',
+            code: 40,
+            apkUrl: 'https://example.com/a.apk',
+            notes: '# v0.6.1\n\n## الإضافات\n- فحص التحديث من الإعدادات.\n- صفحة تحديث جديدة.\n\n## المميزات\n- شريط تحديث ذهبي.\n\n## الإصلاحات\n- البحث لا ينتظر خلف الإحصائيات.')
+        ..progress = 0.63
+        ..doneBytes = 7340032
+        ..totalBytes = 11650000
+        ..stage = stage;
+      await _open(
+        tester,
+        MaterialApp(
+          debugShowCheckedModeBanner: false,
+          locale: const Locale('ar'),
+          supportedLocales: const [Locale('ar')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          theme: AppTheme.build(Brightness.light),
+          home: Scaffold(body: UpdateSheet(manager: m)),
+        ),
+      );
+      await _settle(tester);
+      await _shoot(tester, name);
+    });
+  }
+
+  testWidgets('93-update-settings', (tester) async {
+    UpdateManager mk(CheckResult r, {UpdateStage stage = UpdateStage.idle}) => UpdateManager()
+      ..lastResult = r
+      ..lastChecked = DateTime.now()
+      ..info = stage == UpdateStage.idle ? null : const UpdateInfo(version: '0.6.1', code: 40, apkUrl: 'x', notes: '')
+      ..stage = stage;
+    await _open(
+      tester,
+      MaterialApp(
+        debugShowCheckedModeBanner: false,
+        locale: const Locale('ar'),
+        supportedLocales: const [Locale('ar')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        theme: AppTheme.build(Brightness.light),
+        home: Scaffold(
+          body: SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(14),
+              child: Column(children: [
+                UpdateSettingsCard(manager: mk(CheckResult.upToDate)),
+                const SizedBox(height: 12),
+                UpdateSettingsCard(manager: mk(CheckResult.available, stage: UpdateStage.available)),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+    await _settle(tester);
+    await _shoot(tester, '93-update-settings');
+  });
 }
