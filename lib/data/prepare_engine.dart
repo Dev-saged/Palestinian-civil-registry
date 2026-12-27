@@ -57,11 +57,14 @@ class PrepareEngine {
     121: 'ابن الخال', 122: 'بنت الخال', 123: 'ابن الخالة', 124: 'بنت الخالة',
   };
 
+  /// يرتفع كلما أُضيف للتحضير ما يلزم القواعد المحضّرة سابقاً (فهرس جديد مثلاً).
+  static const version = 2;
+
   /// هل القاعدة جاهزة للبحث بلا أي تحضير؟
   static bool isReady(Database db) {
     if (!_tableExists(db, '_AppPrep')) return false;
-    final r = db.select("SELECT done FROM _AppPrep WHERE stage='ready'");
-    return r.isNotEmpty && r.first['done'] == 1;
+    final r = db.select("SELECT done, last_id FROM _AppPrep WHERE stage='ready'");
+    return r.isNotEmpty && r.first['done'] == 1 && ((r.first['last_id'] as int?) ?? 1) >= version;
   }
 
   void run() {
@@ -121,6 +124,8 @@ class PrepareEngine {
       ('idx_p_father', 'persons', 'CI_FATHER_ARB'),
       ('idx_p_grand', 'persons', 'CI_GRAND_FATHER_ARB'),
       ('idx_p_mother', 'persons', 'MOTHER_NAME1'),
+      ('idx_p_region', 'persons', 'CITTTTY'),
+      ('idx_p_dead', 'persons', 'CI_DEAD_DT'),
     ];
     for (var i = 0; i < idx.length; i++) {
       final (name, table, col) = idx[i];
@@ -275,8 +280,17 @@ class PrepareEngine {
 
   void _finalize() {
     _report(PrepStage.finalize, 0);
-    if (!_tableExists(db, 'sqlite_stat1')) db.execute('ANALYZE');
-    _mark('ready', done: true);
+    if (!_tableExists(db, 'sqlite_stat1')) {
+      db.execute('ANALYZE');
+    } else {
+      for (final i in ['idx_p_region', 'idx_p_dead']) {
+        if (db.select("SELECT 1 FROM sqlite_stat1 WHERE idx=?", [i]).isEmpty &&
+            db.select("SELECT 1 FROM sqlite_master WHERE name=?", [i]).isNotEmpty) {
+          db.execute('ANALYZE $i');
+        }
+      }
+    }
+    _mark('ready', lastId: version, done: true);
     db.execute('PRAGMA journal_mode=DELETE');
     _report(PrepStage.finalize, 1);
   }

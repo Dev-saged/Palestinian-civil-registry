@@ -1,9 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../config/app_theme.dart';
-import '../../config/brand_config.dart';
 import '../../data/registry_controller.dart';
+import '../../data/queries.dart';
 import '../../data/registry_repository.dart';
+import '../common/people.dart';
 import '../icons/app_icons.dart';
 import '../import/import_panel.dart';
 import '../motion/motion.dart';
@@ -33,27 +34,68 @@ class _SearchScreenState extends State<SearchScreen> {
   bool _contains = false;
   SearchResult? _result;
   String? _searchError;
+  bool _busy = false;
+  final _f = {
+    for (final k in ['ssn', 'first', 'father', 'grand', 'family', 'mother', 'birth'])
+      k: TextEditingController(),
+  };
+  String _sex = '';
+  String _region = '';
+  List<String> _regions = const [];
 
   bool get _hasDb => widget.controller?.hasDatabase ?? false;
 
-  void _search() {
-    final repo = widget.controller?.repo;
-    if (repo == null || _smart.text.trim().isEmpty) return;
+  Future<void> _go(Future<SearchResult> Function() q, String log) async {
+    if (_busy) return;
     Haptics.confirm(context);
     FocusScope.of(context).unfocus();
+    setState(() => _busy = true);
     try {
+      final r = await q();
+      widget.controller!.store.logSearch(log);
+      if (!mounted) return;
       setState(() {
-        _result = repo.search(_smart.text);
-        _searchError = null;
+        _result = r;
+        _searchError = r.error;
       });
     } catch (e) {
-      setState(() => _searchError = 'تعذّر البحث: $e');
+      if (mounted) setState(() => _searchError = 'تعذّر البحث: $e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
+  }
+
+  void _search([String? text]) {
+    final c = widget.controller;
+    final q = (text ?? _smart.text).trim();
+    if (c == null || !c.hasDatabase || q.isEmpty) return;
+    if (text != null) _smart.text = text;
+    _go(() => c.run(Q.smart(q, sex: _sex, region: _region)), q);
+  }
+
+  void _searchFields() {
+    final c = widget.controller;
+    if (c == null || !c.hasDatabase) return;
+    final m = {for (final e in _f.entries) e.key: e.value.text, 'gender': _sex, 'region': _region};
+    final log = [for (final e in _f.values) e.text.trim()].where((x) => x.isNotEmpty).join(' ');
+    _go(() => c.run(Q.fields(m, _flex, _contains)), log);
+  }
+
+  Future<void> _loadRegions() async {
+    final c = widget.controller;
+    if (c == null || !c.hasDatabase || _regions.isNotEmpty) return;
+    try {
+      final r = await c.run(Q.regions);
+      if (mounted) setState(() => _regions = r);
+    } catch (_) {}
   }
 
   @override
   void dispose() {
     _smart.dispose();
+    for (final c in _f.values) {
+      c.dispose();
+    }
     super.dispose();
   }
 
@@ -150,7 +192,7 @@ class _SearchScreenState extends State<SearchScreen> {
             index: 1,
             child: FilledButton(
               onPressed: switch (phase) {
-                RegistryPhase.ready => _smart.text.trim().isEmpty ? null : _search,
+                RegistryPhase.ready => _smart.text.trim().isEmpty || _busy ? null : _search,
                 RegistryPhase.copying => null,
                 _ => () {
                     Haptics.tick(context);
@@ -162,7 +204,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 textStyle: t.textTheme.titleMedium,
               ),
               child: Text(switch (phase) {
-                RegistryPhase.ready => 'ابحث',
+                RegistryPhase.ready => _busy ? 'يبحث…' : 'ابحث',
                 RegistryPhase.copying => 'يُنسخ الملف إلى التطبيق…',
                 _ => 'اختر ملف قاعدة السجل',
               }),
@@ -183,12 +225,15 @@ class _SearchScreenState extends State<SearchScreen> {
         ],
         if (_hasDb && _result != null) ...[
           const SizedBox(height: 20),
-          _Results(result: _result!),
+          _Results(result: _result!, controller: c!),
         ],
-        if (_hasDb && _result == null && c?.personCount != null) ...[
-          const SizedBox(height: 14),
-          Text('في القاعدة ${_fmt(c!.personCount!)} شخصاً',
-              style: t.textTheme.bodySmall, textAlign: TextAlign.center),
+        if (_hasDb && _result == null) ...[
+          if (c!.personCount != null) ...[
+            const SizedBox(height: 14),
+            Text('في القاعدة ${fmtNum(c.personCount!)} شخصاً',
+                style: t.textTheme.bodySmall, textAlign: TextAlign.center),
+          ],
+          _Recent(items: c.store.recentSearches(), onTap: _search),
         ],
         const SizedBox(height: 24),
         StaggeredEntrance(
@@ -198,7 +243,15 @@ class _SearchScreenState extends State<SearchScreen> {
             onToggle: () {
               Haptics.tick(context);
               setState(() => _advanced = !_advanced);
+              _loadRegions();
             },
+            fields: _f,
+            sex: _sex,
+            region: _region,
+            regions: _regions,
+            onSex: (v) => setState(() => _sex = v),
+            onRegion: (v) => setState(() => _region = v),
+            onSearch: _hasDb && !_busy ? _searchFields : null,
             flex: _flex,
             contains: _contains,
             onFlex: (v) => setState(() => _flex = v),
@@ -240,8 +293,22 @@ class _AdvancedSection extends StatelessWidget {
     required this.contains,
     required this.onFlex,
     required this.onContains,
+    required this.fields,
+    required this.sex,
+    required this.region,
+    required this.regions,
+    required this.onSex,
+    required this.onRegion,
+    required this.onSearch,
   });
 
+  final Map<String, TextEditingController> fields;
+  final String sex;
+  final String region;
+  final List<String> regions;
+  final ValueChanged<String> onSex;
+  final ValueChanged<String> onRegion;
+  final VoidCallback? onSearch;
   final bool open;
   final VoidCallback onToggle;
   final bool flex;
@@ -281,15 +348,27 @@ class _AdvancedSection extends StatelessWidget {
                   padding: const EdgeInsets.only(top: 16),
                   child: Column(
                     children: [
-                      const _Field(label: 'رقم الهوية', hint: 'تسع خانات', numeric: true),
-                      const _Field(label: 'الاسم الأول', hint: 'محمد'),
-                      const _Field(label: 'اسم الأب', hint: 'سمير'),
-                      const _Field(label: 'اسم الجد', hint: 'أحمد'),
-                      const _Field(label: 'اسم العائلة', hint: 'أبو دقة'),
-                      const _Field(label: 'اسم الأم', hint: 'فاطمة'),
-                      const _Field(label: 'الجنس', hint: 'الكل', select: true),
-                      const _Field(label: 'المحافظة', hint: 'الكل', select: true),
-                      const _Field(label: 'تاريخ الميلاد', hint: 'يوم/شهر/سنة', numeric: true),
+                      _Field(label: 'رقم الهوية', hint: 'تسع خانات', numeric: true, controller: fields['ssn']),
+                      _Field(label: 'الاسم الأول', hint: 'محمد', controller: fields['first']),
+                      _Field(label: 'اسم الأب', hint: 'سمير', controller: fields['father']),
+                      _Field(label: 'اسم الجد', hint: 'أحمد', controller: fields['grand']),
+                      _Field(label: 'اسم العائلة', hint: 'أبو دقة', controller: fields['family']),
+                      _Field(label: 'اسم الأم', hint: 'فاطمة', controller: fields['mother']),
+                      _Field(
+                          label: 'الجنس',
+                          hint: 'الكل',
+                          select: true,
+                          options: const ['ذكر', 'أنثى'],
+                          value: sex,
+                          onSelect: onSex),
+                      _Field(
+                          label: 'المحافظة',
+                          hint: 'الكل',
+                          select: true,
+                          options: regions,
+                          value: region,
+                          onSelect: onRegion),
+                      _Field(label: 'تاريخ الميلاد', hint: 'يوم/شهر/سنة', numeric: true, controller: fields['birth']),
                       const SizedBox(height: 8),
                       _Switch(
                         value: flex,
@@ -303,6 +382,12 @@ class _AdvancedSection extends StatelessWidget {
                         title: 'بحث موسّع',
                         note: 'يطابق أي جزء من الاسم — أبطأ',
                       ),
+                      const SizedBox(height: 12),
+                      OutlinedButton(
+                        onPressed: onSearch,
+                        style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                        child: const Text('ابحث بهذه الحقول'),
+                      ),
                     ],
                   ),
                 )
@@ -314,12 +399,25 @@ class _AdvancedSection extends StatelessWidget {
 }
 
 class _Field extends StatelessWidget {
-  const _Field({required this.label, required this.hint, this.numeric = false, this.select = false});
+  const _Field({
+    required this.label,
+    required this.hint,
+    this.numeric = false,
+    this.select = false,
+    this.controller,
+    this.options = const [],
+    this.value = '',
+    this.onSelect,
+  });
 
   final String label;
   final String hint;
   final bool numeric;
   final bool select;
+  final TextEditingController? controller;
+  final List<String> options;
+  final String value;
+  final ValueChanged<String>? onSelect;
 
   @override
   Widget build(BuildContext context) {
@@ -338,20 +436,28 @@ class _Field extends StatelessWidget {
             child: select
                 ? Container(
                     constraints: const BoxConstraints(minHeight: 48),
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
                     decoration: BoxDecoration(
                       color: b.card,
                       borderRadius: BorderRadius.circular(10),
                       border: Border.all(color: b.line),
                     ),
-                    child: Row(
-                      children: [
-                        Expanded(child: Text(hint, style: t.textTheme.bodyMedium?.copyWith(color: b.mute))),
-                        AppIcon(AppIconData.chevron, size: 16, color: b.mute),
-                      ],
+                    child: DropdownButtonHideUnderline(
+                      child: DropdownButton<String>(
+                        value: value,
+                        isExpanded: true,
+                        icon: AppIcon(AppIconData.chevron, size: 16, color: b.mute),
+                        style: t.textTheme.bodyMedium?.copyWith(color: b.ink),
+                        items: [
+                          DropdownMenuItem(value: '', child: Text(hint)),
+                          for (final o in options) DropdownMenuItem(value: o, child: Text(o)),
+                        ],
+                        onChanged: (v) => onSelect?.call(v ?? ''),
+                      ),
                     ),
                   )
                 : TextField(
+                    controller: controller,
                     keyboardType: numeric ? TextInputType.number : TextInputType.text,
                     autocorrect: false,
                     style: numeric
@@ -459,38 +565,25 @@ class _Switch extends StatelessWidget {
   }
 }
 
-String _fmt(int n) {
-  final s = n.toString();
-  final out = StringBuffer();
-  for (var i = 0; i < s.length; i++) {
-    if (i > 0 && (s.length - i) % 3 == 0) out.write(',');
-    out.write(s[i]);
-  }
-  return out.toString();
-}
 
-/// النتائج: سطر عدّ، ثم صفوف مفصولة بخطوط شعرية — لا بطاقات متكررة.
+/// النتائج: سطر قراءة البحث وعدده، ثم القائمة.
 class _Results extends StatelessWidget {
-  const _Results({required this.result});
+  const _Results({required this.result, required this.controller});
 
   final SearchResult result;
+  final RegistryController controller;
 
   @override
   Widget build(BuildContext context) {
-    final b = context.brand;
     final t = Theme.of(context);
     final r = result;
+    if (r.error != null) return const SizedBox.shrink();
     if (r.people.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 24),
-        child: Column(
-          children: [
-            Text('لا نتائج', style: t.textTheme.titleMedium),
-            const SizedBox(height: 4),
-            Text('قُرئ كـ ${r.reading}. جرّب كلمة أقل، أو افتح البحث المتقدّم.',
-                style: t.textTheme.bodySmall, textAlign: TextAlign.center),
-          ],
-        ),
+      return EmptyState(
+        title: 'لا نتائج',
+        hint: r.reading.isEmpty
+            ? 'جرّب كلمة أقل، أو افتح البحث المتقدّم.'
+            : 'قُرئ كـ ${r.reading}. جرّب كلمة أقل، أو افتح البحث المتقدّم.',
       );
     }
     return Column(
@@ -502,84 +595,48 @@ class _Results extends StatelessWidget {
               : '${r.people.length} نتيجة',
           style: t.textTheme.labelLarge,
         ),
-        const SizedBox(height: 8),
-        for (var i = 0; i < r.people.length; i++) ...[
-          if (i > 0) Divider(height: 1, color: b.line),
-          StaggeredEntrance(index: i, child: _PersonRow(p: r.people[i])),
+        if (r.reading.isNotEmpty) ...[
+          const SizedBox(height: 2),
+          Text(r.reading, style: t.textTheme.labelSmall),
         ],
+        const SizedBox(height: 8),
+        PeopleList(people: r.people, controller: controller, notes: controller.store.notedIds()),
       ],
     );
   }
 }
 
-class _PersonRow extends StatelessWidget {
-  const _PersonRow({required this.p});
+/// آخر عمليات البحث — نقرة تعيدها.
+class _Recent extends StatelessWidget {
+  const _Recent({required this.items, required this.onTap});
 
-  final Person p;
+  final List<String> items;
+  final ValueChanged<String> onTap;
 
   @override
   Widget build(BuildContext context) {
-    final b = context.brand;
+    if (items.isEmpty) return const SizedBox.shrink();
     final t = Theme.of(context);
-    final meta = [
-      if (p.birth.isNotEmpty) p.birth,
-      if (p.city.isNotEmpty) p.city,
-      if (p.mother.isNotEmpty) 'الأم: ${p.mother}',
-    ].join('  ·  ');
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: Row(
+      padding: const EdgeInsets.only(top: 20),
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 4,
-            height: 40,
-            margin: const EdgeInsetsDirectional.only(end: 12, top: 2),
-            decoration: BoxDecoration(
-              color: _tone(context, p.female ? BrandConfig.female : BrandConfig.male),
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(p.fullName.isEmpty ? 'بلا اسم مسجّل' : p.fullName,
-                          style: t.textTheme.titleMedium),
-                    ),
-                    if (p.deceased)
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                        decoration: BoxDecoration(
-                          border: Border.all(color: b.mute),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text('متوفى', style: t.textTheme.labelSmall),
-                      ),
-                  ],
+          Text('بحثت مؤخراً عن', style: t.textTheme.labelLarge),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final q in items)
+                ActionChip(
+                  label: Text(q),
+                  onPressed: () => onTap(q),
                 ),
-                const SizedBox(height: 2),
-                Directionality(
-                  textDirection: TextDirection.ltr,
-                  child: Text(p.id,
-                      style: t.textTheme.bodyMedium
-                          ?.copyWith(color: b.mute, fontFeatures: AppTheme.tabularFigures)),
-                ),
-                if (meta.isNotEmpty) ...[
-                  const SizedBox(height: 2),
-                  Text(meta, style: t.textTheme.bodySmall),
-                ],
-              ],
-            ),
+            ],
           ),
         ],
       ),
     );
   }
 }
-
-Color _tone(BuildContext context, BrandTone t) =>
-    (Theme.of(context).brightness == Brightness.dark ? t.dark : t.light).toColor();

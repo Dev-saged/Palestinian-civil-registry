@@ -18,6 +18,9 @@ enum AppIconData {
   stats,
   shield,
   tree,
+  copy,
+  more,
+  share,
 }
 
 class AppIcon extends StatelessWidget {
@@ -234,6 +237,26 @@ class _IconPainter extends CustomPainter {
           ..lineTo(17, 10.5)
           ..moveTo(5, 20)
           ..lineTo(19, 20);
+      case AppIconData.copy:
+        path
+          ..addRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(8, 8, 11, 12), const Radius.circular(2)))
+          ..moveTo(5, 15)
+          ..lineTo(5, 6)
+          ..quadraticBezierTo(5, 4, 7, 4)
+          ..lineTo(14, 4);
+      case AppIconData.more:
+        for (final x in [6.0, 12.0, 18.0]) {
+          path.addOval(Rect.fromCircle(center: Offset(x, 12), radius: 1.2));
+        }
+      case AppIconData.share:
+        path
+          ..addOval(Rect.fromCircle(center: const Offset(17, 6), radius: 2.4))
+          ..addOval(Rect.fromCircle(center: const Offset(7, 12), radius: 2.4))
+          ..addOval(Rect.fromCircle(center: const Offset(17, 18), radius: 2.4))
+          ..moveTo(9.1, 10.9)
+          ..lineTo(14.9, 7.1)
+          ..moveTo(9.1, 13.1)
+          ..lineTo(14.9, 16.9);
     }
     return path;
   }

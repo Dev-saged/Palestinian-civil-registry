@@ -7,7 +7,12 @@ import '../../update/update_banner.dart';
 import '../icons/app_icons.dart';
 import '../motion/motion.dart';
 import '../motion/staggered.dart';
+import '../common/people.dart';
+import '../favorites/favorites_page.dart';
+import '../kinship/kinship_page.dart';
+import '../quality/quality_page.dart';
 import '../search/search_screen.dart';
+import '../stats/stats_page.dart';
 
 /// هيكل التنقل: نفس الوجهات الخمس في الواجهة الحالية v3.5 — بحث · المفضلة ·
 /// القرابة · الإحصاءات · الجودة — والإعدادات ترس أعلى الشاشة لا وجهة سادسة
@@ -20,10 +25,9 @@ class AppShell extends StatefulWidget {
 }
 
 class _Destination {
-  const _Destination(this.label, this.icon, this.page);
+  const _Destination(this.label, this.icon);
   final String label;
   final AppIconData icon;
-  final Widget page;
 }
 
 class _AppShellState extends State<AppShell> {
@@ -43,12 +47,20 @@ class _AppShellState extends State<AppShell> {
   }
 
   static const _destinations = <_Destination>[
-    _Destination('بحث', AppIconData.search, SearchScreen(key: ValueKey('search'))),
-    _Destination('المفضلة', AppIconData.star, _FavoritesPage(key: ValueKey('favorites'))),
-    _Destination('القرابة', AppIconData.kinship, _KinshipPage(key: ValueKey('kinship'))),
-    _Destination('الإحصاءات', AppIconData.stats, _StatsPage(key: ValueKey('stats'))),
-    _Destination('الجودة', AppIconData.shield, _QualityPage(key: ValueKey('quality'))),
+    _Destination('بحث', AppIconData.search),
+    _Destination('المفضلة', AppIconData.star),
+    _Destination('القرابة', AppIconData.kinship),
+    _Destination('الإحصاءات', AppIconData.stats),
+    _Destination('الجودة', AppIconData.shield),
   ];
+
+  Widget _page(int i) => switch (i) {
+        0 => SearchScreen(key: const ValueKey('search'), controller: _registry),
+        1 => FavoritesPage(key: const ValueKey('favorites'), controller: _registry),
+        2 => KinshipPage(key: const ValueKey('kinship'), controller: _registry),
+        3 => StatsPage(key: const ValueKey('stats'), controller: _registry),
+        _ => QualityPage(key: const ValueKey('quality'), controller: _registry),
+      };
 
   @override
   Widget build(BuildContext context) {
@@ -75,7 +87,7 @@ class _AppShellState extends State<AppShell> {
             onPressed: () {
               Haptics.tick(context);
               Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => const SettingsPage()),
+                MaterialPageRoute<void>(builder: (_) => SettingsPage(controller: _registry)),
               );
             },
             icon: const AppIcon(AppIconData.settings, semanticLabel: 'الإعدادات'),
@@ -88,9 +100,11 @@ class _AppShellState extends State<AppShell> {
           Expanded(
             child: AnimatedSwitcher(
               duration: context.motionEnabled ? MotionSpecs.swap : Duration.zero,
-              child: _index == 0
-                  ? SearchScreen(key: const ValueKey('search'), controller: _registry)
-                  : _destinations[_index].page,
+              child: ListenableBuilder(
+                key: ValueKey(_index),
+                listenable: _registry,
+                builder: (context, _) => _page(_index),
+              ),
             ),
           ),
         ],
@@ -110,100 +124,11 @@ class _AppShellState extends State<AppShell> {
   }
 }
 
-/// حالة فارغة مصمَّمة: عنوان وسطر يشرح ما سيظهر هنا، بلا دوّارات.
-class _Placeholder extends StatelessWidget {
-  const _Placeholder({required this.icon, required this.title, required this.hint});
-
-  final AppIconData icon;
-  final String title;
-  final String hint;
-
-  @override
-  Widget build(BuildContext context) {
-    final b = context.brand;
-    final theme = Theme.of(context);
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            StaggeredEntrance(
-              index: 0,
-              child: AppIcon(icon, size: 40, color: b.mute),
-            ),
-            const SizedBox(height: 16),
-            StaggeredEntrance(
-              index: 1,
-              child: Text(
-                title,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.titleMedium?.copyWith(color: b.ink, fontWeight: FontWeight.w600),
-              ),
-            ),
-            const SizedBox(height: 8),
-            StaggeredEntrance(
-              index: 2,
-              child: Text(
-                hint,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium?.copyWith(color: b.mute, height: 1.6),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _FavoritesPage extends StatelessWidget {
-  const _FavoritesPage({super.key});
-
-  @override
-  Widget build(BuildContext context) => const _Placeholder(
-        icon: AppIconData.star,
-        title: 'لا مفضلة بعد',
-        hint: 'اسحب أي بطاقة شخص جانباً لإضافتها هنا.',
-      );
-}
-
-class _KinshipPage extends StatelessWidget {
-  const _KinshipPage({super.key});
-
-  @override
-  Widget build(BuildContext context) => const _Placeholder(
-        icon: AppIconData.kinship,
-        title: 'حاسبة القرابة',
-        hint: 'اختر شخصين ليظهر نوع الصلة بينهما ومسارها عبر أقرب سلف مشترك.',
-      );
-}
-
-class _StatsPage extends StatelessWidget {
-  const _StatsPage({super.key});
-
-  @override
-  Widget build(BuildContext context) => const _Placeholder(
-        icon: AppIconData.stats,
-        title: 'الإحصاءات',
-        hint: 'التوزيع حسب الجنس والمحافظة والأعمار، وأكبر العائلات.',
-      );
-}
-
-class _QualityPage extends StatelessWidget {
-  const _QualityPage({super.key});
-
-  @override
-  Widget build(BuildContext context) => const _Placeholder(
-        icon: AppIconData.shield,
-        title: 'جودة البيانات',
-        hint: 'العلاقات اليتيمة والحقول الناقصة والمعرّفات المكررة، كل حالة بسجلاتها.',
-      );
-}
-
 /// الإعدادات — شاشة مستقلة تُفتح من الترس، لا وجهة في الشريط السفلي.
 class SettingsPage extends StatelessWidget {
-  const SettingsPage({super.key});
+  const SettingsPage({super.key, this.controller});
+
+  final RegistryController? controller;
 
   @override
   Widget build(BuildContext context) {
@@ -236,6 +161,71 @@ class SettingsPage extends StatelessWidget {
               ),
             ),
           ),
+          if (controller != null)
+            ListenableBuilder(
+              listenable: controller!,
+              builder: (context, _) => _DbSection(c: controller!),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// قسم القاعدة في الإعدادات: الحجم والعدد، استبدالها، حذفها، ومسح سجل البحث.
+class _DbSection extends StatelessWidget {
+  const _DbSection({required this.c});
+  final RegistryController c;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final b = context.brand;
+    Widget action(String title, String note, VoidCallback onTap, {bool danger = false}) => ListTile(
+          contentPadding: EdgeInsets.zero,
+          minTileHeight: 56,
+          title: Text(title, style: t.textTheme.bodyLarge?.copyWith(color: danger ? b.danger : null)),
+          subtitle: Text(note, style: t.textTheme.bodySmall),
+          onTap: onTap,
+        );
+    return Padding(
+      padding: const EdgeInsets.only(top: 28),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('قاعدة السجل', style: t.textTheme.titleMedium),
+          const SizedBox(height: 6),
+          Text(
+            c.hasDatabase
+                ? '${fmtNum(c.personCount ?? 0)} شخصاً — ${(c.dbBytes / (1 << 20)).toStringAsFixed(0)} ميجابايت على الهاتف'
+                : 'لا قاعدة على الهاتف بعد.',
+            style: t.textTheme.bodySmall,
+          ),
+          const SizedBox(height: 8),
+          action(c.hasDatabase ? 'استبدال القاعدة' : 'اختيار ملف القاعدة',
+              'ملف واحد، أو أجزاء، أو ملف مضغوط', () {
+            Navigator.of(context).pop();
+            c.pick();
+          }),
+          action('مسح سجل البحث', 'آخر ما بحثت عنه في شاشة البحث', () {
+            c.store.clearLog();
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('مُسح سجل البحث')));
+          }),
+          if (c.hasDatabase)
+            action('حذف القاعدة من الهاتف', 'يحرّر المساحة. المفضلة والملاحظات تبقى.', () async {
+              final ok = await showDialog<bool>(
+                context: context,
+                builder: (ctx) => AlertDialog(
+                  title: const Text('حذف القاعدة؟'),
+                  content: const Text('ستحتاج لاختيار الملف وتجهيزه من جديد لتعود للبحث.'),
+                  actions: [
+                    TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+                    FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('احذف')),
+                  ],
+                ),
+              );
+              if (ok == true) await c.deleteDatabase();
+            }, danger: true),
         ],
       ),
     );

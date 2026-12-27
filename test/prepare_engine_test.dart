@@ -1,9 +1,11 @@
 import 'dart:io';
 
+import 'package:app/data/app_store.dart';
 import 'package:app/data/db_assembler.dart';
 import 'package:app/data/prep_runner.dart';
 import 'package:app/data/prepare_engine.dart';
 import 'package:app/data/registry_repository.dart';
+import 'package:app/data/serial.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 
@@ -186,5 +188,90 @@ void main() {
     expect(() => PrepareEngine(db).run(),
         throwsA(isA<PrepError>().having((e) => e.message, 'message', contains('Relations'))));
     db.close();
+  });
+
+  group('المستودع على قاعدة محضّرة', () {
+    late RegistryRepository repo;
+    setUp(() {
+      final path = '${dir.path}/r.db';
+      buildRaw(path);
+      final db = sqlite3.open(path);
+      PrepareEngine(db).run();
+      db.close();
+      repo = RegistryRepository.open(path);
+    });
+    tearDown(() => repo.close());
+
+    test('بطاقة الشخص: الوالدان والإخوة والأبناء والقرابة الممتدة', () {
+      final d = repo.detail('$f')!;
+      expect(d.of(RelGroup.parents).map((r) => (r.label, r.person.id)), [('الأب', '$g'), ('الأم', '$gm')]);
+      expect(d.of(RelGroup.siblings).map((r) => r.person.id).toSet(), {'$u', '$a'});
+      expect(d.of(RelGroup.siblings).firstWhere((r) => r.person.id == '$a').label, 'أخت لأب');
+      expect(d.of(RelGroup.children).map((r) => r.person.id), ['$me']);
+      final mine = repo.detail('$me')!;
+      expect(mine.of(RelGroup.extended).map((r) => r.label), contains('ابن العم'));
+    });
+
+    test('القرابة: ابن العم، والعم، والجد', () {
+      final k = repo.kinship('$me', '$uc1')!;
+      expect(k.blood, isTrue);
+      expect(k.aIs, 'ابن عم');
+      expect(repo.kinship('$u', '$me')!.aIs, 'عم');
+      expect(repo.kinship('$g', '$me')!.aIs, 'جد');
+      expect(repo.kinship('$me', '$kc')!.aIs, 'ابن عمة');
+      expect(repo.kinship('$me', '$me')!.same, isTrue);
+    });
+
+    test('الشجرة من الجدّ الأول تصل إلى الشخص', () {
+      final t = repo.tree('$me')!;
+      expect(t.root.person.id, '$g');
+      expect(t.path, ['$g', '$f', '$me']);
+      expect(t.count, greaterThanOrEqualTo(6));
+    });
+
+    test('البحث الذكي يقرأ «الاسم العائلة» و«الكلمات بأي ترتيب»', () {
+      expect(repo.smartSearch('سامي الاحمد').people.single.id, '$uc1');
+      expect(repo.smartSearch('سامي يوسف').reading, contains('اسم الأب'));
+      expect(repo.smartSearch('$me').people.single.id, '$me');
+    });
+
+    test('البحث بالحقول والموسّع', () {
+      expect(repo.fieldSearch({'first': 'كريم'}).people.single.id, '$k');
+      expect(repo.fieldSearch({'family': 'نجار'}, contains: true).people.length, 4);
+      expect(repo.fieldSearch({'gender': 'ذكر'}).error, isNotNull);
+    });
+
+    test('المتوفون: العدّ والتصدير', () {
+      const f = DeceasedFilter();
+      expect(repo.deceasedCount(f), 1);
+      final out = '${dir.path}/dead.csv';
+      expect(repo.exportDeceasedCsv(f, out), 1);
+      expect(File(out).readAsStringSync(), contains('إبراهيم'));
+      expect(repo.deceasedCount(const DeceasedFilter(fromYear: 2005)), 0);
+    });
+
+    test('الإحصاءات والجودة تُحسب وتُحفظ وتُستعاد', () {
+      final s = repo.stats();
+      expect(s.persons, 12);
+      expect(statsFromJson(statsToJson(s)).sex.length, s.sex.length);
+      final q = repo.quality();
+      final back = qualityFromJson(qualityToJson(q));
+      expect(back.first.items.first.n, 12);
+      expect(repo.qualitySample('bad_check').length, 12);
+    });
+
+    test('المفضلة والملاحظات وسجل البحث', () {
+      final st = AppStore.memory();
+      st.setFavorite('$me', 'عبد الله', true);
+      expect(st.isFavorite('$me'), isTrue);
+      st.setNote('$me', 'ملاحظة');
+      expect(st.note('$me'), 'ملاحظة');
+      st.logSearch('محمد');
+      expect(st.recentSearches(), ['محمد']);
+      st.putCache('cache:x', 'fp1', {'a': 1});
+      expect(st.cached('cache:x', 'fp1'), {'a': 1});
+      expect(st.cached('cache:x', 'fp2'), isNull);
+      st.close();
+    });
   });
 }
