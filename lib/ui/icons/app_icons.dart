@@ -27,6 +27,7 @@ enum AppIconData {
   idcard,
   history,
   refresh,
+  columns,
 }
 
 class AppIcon extends StatelessWidget {
@@ -271,6 +272,14 @@ class _IconPainter extends CustomPainter {
           ..moveTo(5.6, 19.4)
           ..lineTo(5.2, 15.4)
           ..lineTo(9.2, 15.6);
+      case AppIconData.columns:
+        // إطار بثلاثة أعمدة.
+        path
+          ..addRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(3.5, 4, 17, 16), const Radius.circular(2)))
+          ..moveTo(9.5, 4)
+          ..lineTo(9.5, 20)
+          ..moveTo(15, 4)
+          ..lineTo(15, 20);
       case AppIconData.more:
         for (final x in [6.0, 12.0, 18.0]) {
           path.addOval(Rect.fromCircle(center: Offset(x, 12), radius: 1.2));

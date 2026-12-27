@@ -1,8 +1,11 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../config/app_theme.dart';
+import '../../data/export_service.dart';
 import '../../data/registry_repository.dart';
 import '../icons/app_icons.dart';
 import '../motion/motion.dart';
@@ -20,7 +23,11 @@ class TreeDiagram extends StatefulWidget {
     required this.open,
     required this.onToggle,
     required this.onOpen,
+    this.title = 'شجرة',
   });
+
+  /// اسم الملف عند التصدير (اسم العائلة).
+  final String title;
 
   final TreeNode root;
   final String focusId;
@@ -46,6 +53,31 @@ class _TreeDiagramState extends State<TreeDiagram> {
   final _tc = TransformationController();
   Size _viewport = Size.zero;
   String? _centeredOn;
+  final _canvasKey = GlobalKey();
+  bool _exporting = false;
+
+  /// يلتقط المخطط كاملاً (لا الجزء الظاهر فقط) ويحفظه صورة أو PDF ثم يشاركه.
+  Future<void> _export(bool pdf) async {
+    if (_exporting) return;
+    setState(() => _exporting = true);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final b = _canvasKey.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      // أقصى ضلع 4000 بكسل، ولا أقل من دقة 2.
+      final ratio = math.min(2.5, 4000 / math.max(b.size.width, b.size.height)).clamp(0.6, 2.5);
+      final img = await b.toImage(pixelRatio: ratio);
+      final data = await img.toByteData(format: ui.ImageByteFormat.png);
+      final path = await ExportService.treeFile(data!.buffer.asUint8List(), img.width, img.height,
+          widget.title.replaceAll(RegExp(r'[^\p{L}\p{N} _-]', unicode: true), '').trim(), pdf: pdf);
+      img.dispose();
+      messenger.showSnackBar(SnackBar(content: Text('حُفظت الشجرة في ${ExportService.folderName} / ${ExportService.trees}')));
+      await ExportService.share(path);
+    } catch (e) {
+      messenger.showSnackBar(const SnackBar(content: Text('تعذّر تصدير الشجرة')));
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
 
   @override
   void dispose() {
@@ -155,9 +187,12 @@ class _TreeDiagramState extends State<TreeDiagram> {
                 minScale: 0.25,
                 maxScale: 2.5,
                 boundaryMargin: const EdgeInsets.all(400),
-                child: SizedBox(
+                child: RepaintBoundary(
+                  key: _canvasKey,
+                  child: Container(
                   width: canvas.width,
                   height: canvas.height,
+                  color: v.paper,
                   child: Stack(
                     children: [
                       Positioned.fill(
@@ -188,6 +223,7 @@ class _TreeDiagramState extends State<TreeDiagram> {
                     ],
                   ),
                 ),
+                ),
               ),
             ),
           ),
@@ -203,6 +239,17 @@ class _TreeDiagramState extends State<TreeDiagram> {
                 _Fab(AppIconData.tree, 'عرض الشجرة كلها', () => _fit(canvas)),
                 const SizedBox(height: 10),
                 _Fab(AppIconData.idcard, 'الذهاب للشخص', () => _center(laid, canvas, force: true)),
+                const SizedBox(height: 10),
+                PopupMenuButton<bool>(
+                  tooltip: 'تصدير الشجرة',
+                  enabled: !_exporting,
+                  onSelected: _export,
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: false, child: Text('صورة PNG')),
+                    PopupMenuItem(value: true, child: Text('ملف PDF')),
+                  ],
+                  child: IgnorePointer(child: _Fab(AppIconData.download, _exporting ? 'يجهّز…' : 'تصدير', () {})),
+                ),
               ],
             ),
           ),
@@ -274,7 +321,7 @@ class _TreeDiagramState extends State<TreeDiagram> {
   }
 }
 
-const _deadHead = Color(0xFF66706D);
+const _deadHead = V35.deadHead;
 
 class _Lines extends CustomPainter {
   _Lines(this.laid, this.byId, this.isOpen, this.color, this.pathColor, this.path);

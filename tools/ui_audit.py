@@ -4,7 +4,7 @@
 
 لا يحكم على الجمال — يكشف ما يُنسى عادةً: شاشة بلا أي حركة، لون مكتوب بيده خارج
 BrandConfig، دوّار بدل هيكل تحميل، ارتفاع ثابت على حاوية نص (يُقطَع عند خط 200%)،
-إيموجي، وحركة لا تحترم إيقاف الحركة.
+إيموجي، وحركة لا تحترم إيقاف الحركة، وتطبيق يُرسم تحت شريط الحالة وأزرار التنقل.
 
     python3 tools/ui_audit.py            # كل الشاشات
     python3 tools/ui_audit.py lib/ui/search
@@ -33,7 +33,7 @@ TEXTISH = ("Text(", "RichText(", "TextSpan(", "textTheme")
 ALLOW_HEX = {"lib/config/brand_config.dart", "lib/config/oklch.dart", "lib/config/app_theme.dart"}
 
 # الأيقونات رسم متجه لا شاشة؛ والطقم نفسه هو مصدر الحركة
-NO_MOTION_NEEDED = ("lib/ui/icons/", "lib/ui/motion/", "lib/ui/engine/")
+NO_MOTION_NEEDED = ("lib/ui/icons/", "lib/ui/motion/", "lib/ui/engine/", "lib/ui/system_bars.dart")
 
 
 def dart_files(base):
@@ -83,6 +83,12 @@ def main():
     findings = []
     for f in sorted(dart_files(base)):
         findings += audit(f)
+
+    # حدود النظام (sajed-brain/features/system-bars.md): غلاف واحد في MaterialApp.builder.
+    srcs = [open(f, encoding="utf-8").read() for f in dart_files(os.path.join(ROOT, "lib"))]
+    if not any("SystemBarsFrame" in x for x in srcs):
+        findings.append(("lib/app.dart", 0, "system-bars",
+                         "لا SystemBarsFrame في MaterialApp.builder — المحتوى يدخل تحت شريط الحالة وأزرار التنقل"))
 
     if not findings:
         print("لا ملاحظات قابلة للعدّ. انظر إلى اللقطة الآن: فحص التكوين في flutter-ui-motion.")

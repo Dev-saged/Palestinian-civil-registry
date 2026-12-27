@@ -13,9 +13,12 @@ import '../v35/kit.dart';
 
 /// «المفضلة» كما في v3.5: رأس بالعدد، بحث داخل المفضلة، والبطاقات، مع تصديرها.
 class FavoritesPage extends StatefulWidget {
-  const FavoritesPage({super.key, required this.controller});
+  const FavoritesPage({super.key, required this.controller, this.active = true});
 
   final RegistryController controller;
+
+  /// التبويب ظاهر الآن؛ عند العودة إليه تُقرأ المفضلة من جديد (التبويبات تبقى حيّة).
+  final bool active;
 
   @override
   State<FavoritesPage> createState() => _FavoritesPageState();
@@ -37,6 +40,12 @@ class _FavoritesPageState extends State<FavoritesPage> {
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void didUpdateWidget(FavoritesPage old) {
+    super.didUpdateWidget(old);
+    if (widget.active && !old.active) setState(_load);
   }
 
   @override

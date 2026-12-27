@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:sqlite3/sqlite3.dart';
 
@@ -371,7 +372,8 @@ class RegistryRepository {
           reading = [for (var i = 0; i < pos.length; i++) '${_fieldNames[pos[i]]}: ${tokens[i]}']
               .join('، ');
         }
-        if (out.length > limit) break;
+        // تفسير أعطى نتائج كافية يكفي (كما في الأصل)؛ رفع السقف لا يجرّ بقية التفسيرات.
+        if (out.length > math.min(limit, 100)) break;
       }
     }
     if (out.isEmpty) {

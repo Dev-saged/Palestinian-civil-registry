@@ -244,10 +244,9 @@ class GoldBar extends StatelessWidget {
           height: height,
           color: track ?? Colors.white.withValues(alpha: 0.14),
           alignment: AlignmentDirectional.centerStart,
-          child: value <= 0
-              ? LinearProgressIndicator(minHeight: height, color: V35.brassLight, backgroundColor: Colors.transparent)
-              : TweenAnimationBuilder<double>(
-                  tween: Tween(end: value.clamp(0, 1)),
+          // قبل معرفة الحجم: شريط صغير ثابت بدل دوّار غير محدَّد.
+          child: TweenAnimationBuilder<double>(
+                  tween: Tween(end: value <= 0 ? 0.04 : value.clamp(0, 1)),
                   duration: context.motionEnabled ? const Duration(milliseconds: 260) : Duration.zero,
                   curve: Curves.easeOutCubic,
                   builder: (_, val, _) => FractionallySizedBox(
