@@ -62,7 +62,7 @@ class _KinshipPageState extends State<KinshipPage> {
       keyboardType: TextInputType.number,
       onChanged: (_) => setState(() {}),
       textDirection: TextDirection.ltr,
-      style: TextStyle(fontFeatures: AppTheme.tabularFigures),
+      style: const TextStyle(fontFeatures: AppTheme.tabularFigures),
       decoration: InputDecoration(
         labelText: label,
         filled: true,

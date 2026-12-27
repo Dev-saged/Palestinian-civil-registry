@@ -1,6 +1,12 @@
 # session-handoff — 2026-12-27 (v0.3.1: التحويل الكامل لـ app.py)
 
-## v0.3.1 (الأحدث)
+## v0.4.0 (الأحدث)
+- التجهيز في خدمة أمامية (flutter_foreground_task ^9.2.0، `lib/data/prep_task.dart`)، dataSync + WAKE_LOCK، يستأنف من `prep_job` المحفوظ، والخطأ في `prep_error`. البديل داخل التطبيق `runPreparation` للاختبارات.
+- القرابة الممتدة (v0.3.2): بلا مفتاح أثناء البناء، `_prep_sex` WITHOUT ROWID، دفعات ×5، DISTINCT. قياس اصطناعي 400 ألف: 138 ← 79 ث.
+- مجلد `Documents/السجل المدني/{بطاقات العائلة، جداول، المتوفون}` مع بديل لمجلد التطبيق الخاص.
+- APK 11 ميجا. 86 اختباراً.
+
+## v0.3.1
 - APK بحجم 10.6 ميجا (arm64 فقط + تصغير + ضغط .so). CI أخضر، 86 اختباراً.
 - منقول من app.py: البحث الذكي (_INTERPS + _variants + _pfx + FTS + _smart_score)، البحث بالحقول (h_search)، بطاقة الشخص (_REL_BATCH_SQL + ExtendedRelations)، القرابة (h_kinship)، الشجرة (_build_tree)، الإحصاءات، الجودة وعيّناتها.
 - جديد: قسم المتوفين وتصديره، بطاقة العائلة PDF، CSV، المفضلة، الملاحظات، سجل البحث (`lib/data/app_store.dart`).
