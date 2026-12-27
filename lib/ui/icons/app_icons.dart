@@ -25,6 +25,7 @@ enum AppIconData {
   sort,
   users,
   idcard,
+  history,
 }
 
 class AppIcon extends StatelessWidget {
@@ -248,6 +249,16 @@ class _IconPainter extends CustomPainter {
           ..lineTo(5, 6)
           ..quadraticBezierTo(5, 4, 7, 4)
           ..lineTo(14, 4);
+      case AppIconData.history:
+        // ساعة بسهم رجوع: عمليات سابقة.
+        path
+          ..addArc(const Rect.fromLTWH(4, 4, 16, 16), 3.6, 5.3)
+          ..moveTo(4.6, 6.2)
+          ..lineTo(5.2, 9.6)
+          ..lineTo(8.6, 9.0)
+          ..moveTo(12, 8)
+          ..lineTo(12, 12)
+          ..lineTo(15, 14);
       case AppIconData.more:
         for (final x in [6.0, 12.0, 18.0]) {
           path.addOval(Rect.fromCircle(center: Offset(x, 12), radius: 1.2));

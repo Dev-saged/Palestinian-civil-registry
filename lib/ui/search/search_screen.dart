@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../config/app_theme.dart';
 import '../../config/brand_config.dart';
 import '../../core/arabic.dart';
+import '../../data/app_store.dart';
 import '../../data/export_service.dart';
 import '../../data/queries.dart';
 import '../../data/registry_controller.dart';
@@ -49,6 +50,8 @@ class _SearchScreenState extends State<SearchScreen> {
   };
   String _sex = '';
   String _region = '';
+  String _status = '';
+  int? _ms;
   List<String> _regions = const [];
 
   RegistryController? get _c => widget.controller;
@@ -72,16 +75,20 @@ class _SearchScreenState extends State<SearchScreen> {
     return switch (words) { 1 => 'اسم أول أو عائلة', 2 => 'اسم وأب', 3 => 'اسم ثلاثي', _ => 'اسم رباعي' };
   }
 
-  Future<void> _go(Future<SearchResult> Function() q, String log, List<String> terms) async {
+  Future<void> _go(Future<SearchResult> Function() q, String kind, String label, Map<String, Object?> body,
+      List<String> terms) async {
     if (_busy) return;
     Haptics.confirm(context);
     FocusScope.of(context).unfocus();
     setState(() => _busy = true);
+    final sw = Stopwatch()..start();
     try {
       final r = await q();
-      _c!.store.logSearch(log);
+      sw.stop();
+      if (r.people.isNotEmpty) _c!.store.pushRecent(kind, label, body);
       if (!mounted) return;
       setState(() {
+        _ms = sw.elapsedMilliseconds;
         _result = r;
         _searchError = r.error;
         _terms = terms;
@@ -100,18 +107,62 @@ class _SearchScreenState extends State<SearchScreen> {
     final q = (text ?? _smart.text).trim();
     if (c == null || !c.hasDatabase || q.isEmpty) return;
     if (text != null) _smart.text = text;
-    _go(() => c.run(Q.smart(q)), q, fold(q).split(RegExp(r'\s+')));
+    _go(() => c.run(Q.smart(q)), 'smart', q, {'q': q}, fold(q).split(RegExp(r'\s+')));
   }
 
   void _searchFields() {
     final c = _c;
     if (c == null || !c.hasDatabase) return;
-    final m = {for (final e in _f.entries) e.key: e.value.text, 'gender': _sex, 'region': _region};
+    final m = {
+      for (final e in _f.entries) e.key: e.value.text,
+      'gender': _sex,
+      'region': _region,
+      'status': _status,
+    };
     final words = [for (final k in ['first', 'father', 'grand', 'family']) _f[k]!.text.trim()]
         .where((x) => x.isNotEmpty)
         .toList();
-    final log = [for (final e in _f.values) e.text.trim()].where((x) => x.isNotEmpty).join(' ');
-    _go(() => c.run(Q.fields(m, _flex, _contains)), log, words.map(fold).toList());
+    _go(() => c.run(Q.fields(m, _flex, _contains)), 'fields', _fieldsLabel(m),
+        {...m, 'flex': _flex, 'contains': _contains}, words.map(fold).toList());
+  }
+
+  /// وصف البحث بالحقول في شريط العمليات الأخيرة (`recentSearchLabel`).
+  static String _fieldsLabel(Map<String, String> m) {
+    String t(String k) => (m[k] ?? '').trim();
+    final parts = <String>[
+      if (t('ssn').isNotEmpty) 'هوية: ${t('ssn')}',
+      for (final k in ['first', 'father', 'grand', 'family']) if (t(k).isNotEmpty) t(k),
+      if (t('mother').isNotEmpty) 'أم: ${t('mother')}',
+      if (t('birth').isNotEmpty) t('birth'),
+      if (t('gender').isNotEmpty) t('gender'),
+      if (t('region').isNotEmpty) t('region'),
+      if (t('status') == 'dead') 'متوفون',
+      if (t('status') == 'alive') 'أحياء',
+    ];
+    return parts.isEmpty ? 'بحث' : parts.join(' ');
+  }
+
+  void _applyRecent(RecentSearch r) {
+    Haptics.tick(context);
+    if (r.kind == 'smart') {
+      _search(r.body['q']?.toString() ?? r.label);
+      return;
+    }
+    String b(String k) => r.body[k]?.toString() ?? '';
+    for (final e in _f.entries) {
+      e.value.text = b(e.key);
+    }
+    setState(() {
+      _sex = b('gender');
+      _region = b('region');
+      _status = b('status');
+      _flex = r.body['flex'] != false;
+      _contains = r.body['contains'] == true;
+      _advanced = true;
+      if (_region.isNotEmpty && !_regions.contains(_region)) _regions = [..._regions, _region];
+    });
+    _loadRegions();
+    _searchFields();
   }
 
   Future<void> _loadRegions() async {
@@ -171,7 +222,7 @@ class _SearchScreenState extends State<SearchScreen> {
     final c = _c;
     final phase = c?.phase ?? RegistryPhase.empty;
     final busy = phase == RegistryPhase.preparing || phase == RegistryPhase.failed;
-    final recent = _hasDb ? c!.store.recentSearches(6) : const <String>[];
+    final recent = _hasDb ? c!.store.recent() : const <RecentSearch>[];
     var i = 0;
 
     return ListView(
@@ -230,31 +281,16 @@ class _SearchScreenState extends State<SearchScreen> {
                   ),
                 ),
                 if (recent.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  _Dashed(color: v.lineStrong),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text('عمليات بحث أخيرة:', style: TextStyle(fontSize: 13, color: v.muted)),
-                      for (final q in recent)
-                        PressScale(
-                          onTap: () => _search(q),
-                          child: Container(
-                            constraints: const BoxConstraints(minHeight: 40),
-                            padding: const EdgeInsets.symmetric(horizontal: 14),
-                            decoration: BoxDecoration(
-                              color: v.paper2,
-                              borderRadius: BorderRadius.circular(22),
-                              border: Border.all(color: v.lineStrong),
-                            ),
-                            alignment: Alignment.center,
-                            child: Text(q, style: TextStyle(fontSize: 13, color: v.accentText)),
-                          ),
-                        ),
-                    ],
+                  const SizedBox(height: 10),
+                  _Dashed(color: v.line),
+                  const SizedBox(height: 10),
+                  _RecentRow(
+                    items: recent,
+                    onTap: _applyRecent,
+                    onRemove: (r) {
+                      c!.store.removeRecent(r.key);
+                      setState(() {});
+                    },
                   ),
                 ],
               ],
@@ -302,7 +338,9 @@ class _SearchScreenState extends State<SearchScreen> {
             ),
           ],
         );
-    Widget select(String label, String value, List<String> options, ValueChanged<String> on) => Column(
+    Widget select(String label, String value, List<String> options, ValueChanged<String> on,
+            {Map<String, String> labels = const {}}) =>
+        Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(label, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: v.ink)),
@@ -314,7 +352,7 @@ class _SearchScreenState extends State<SearchScreen> {
               decoration: v35Input(context, ''),
               items: [
                 const DropdownMenuItem(value: '', child: Text('الكل')),
-                for (final o in options) DropdownMenuItem(value: o, child: Text(o)),
+                for (final o in options) DropdownMenuItem(value: o, child: Text(labels[o] ?? o)),
               ],
               onChanged: (x) => on(x ?? ''),
             ),
@@ -343,7 +381,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 border: Border(bottom: BorderSide(color: v.line)),
               ),
               child: const CardTitle('البحث بالحقول',
-                  icon: AppIconData.filter, sub: 'حقلان على الأقل، أو رقم الهوية وحده، أو تاريخ الميلاد وحده'),
+                  icon: AppIconData.filter, sub: 'حقلان على الأقل، أو رقم الهوية وحده، أو تاريخ الميلاد وحده، أو «متوفى» لعرض المتوفين'),
             ),
             Padding(
               padding: const EdgeInsets.all(16),
@@ -357,9 +395,14 @@ class _SearchScreenState extends State<SearchScreen> {
                   pair(field('first', 'الاسم الأول', 'الاسم الأول'), field('father', 'اسم الأب', 'اسم الأب')),
                   pair(field('grand', 'اسم الجد', 'اسم الجد'), field('family', 'اسم العائلة', 'اسم العائلة')),
                   pair(field('mother', 'اسم الأم', 'اسم الأم'),
-                      select('الجنس', _sex, const ['ذكر', 'أنثى'], (x) => setState(() => _sex = x))),
-                  pair(select('المحافظة', _region, _regions, (x) => setState(() => _region = x)),
                       field('birth', 'تاريخ الميلاد', 'يوم/شهر/سنة', numeric: true)),
+                  pair(select('الجنس', _sex, const ['ذكر', 'أنثى'], (x) => setState(() => _sex = x)),
+                      select('الحالة', _status, const ['alive', 'dead'], (x) => setState(() => _status = x),
+                          labels: const {'alive': 'على قيد الحياة', 'dead': 'متوفى'})),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 14),
+                    child: select('المحافظة', _region, _regions, (x) => setState(() => _region = x)),
+                  ),
                   _Check(
                     value: _flex,
                     label: 'بحث مرن (تجاهل الهمزات والتشكيل وأشكال الألف)',
@@ -426,6 +469,11 @@ class _SearchScreenState extends State<SearchScreen> {
                 const SizedBox(width: 6),
                 Mono(r.more ? '+${all.length}' : '${all.length}',
                     size: 15, color: V35.brassLight, weight: FontWeight.w600),
+                if (_ms != null) ...[
+                  const SizedBox(width: 10),
+                  Mono(_ms! < 1000 ? '${_ms}ms' : '${(_ms! / 1000).toStringAsFixed(1)}s',
+                      size: 12, color: Colors.white70),
+                ],
               ],
             ),
           ),
@@ -826,4 +874,88 @@ class _Dashed extends StatelessWidget {
           ),
         ),
       );
+}
+
+/// شريط «عمليات بحث أخيرة» كما في الأصل: سطر واحد يُمرَّر أفقياً، شرائح صغيرة بلا التفاف.
+/// البحث بالحقول يحمل أيقونة المرشّح ليُميَّز عن البحث الذكي؛ الضغط المطوّل يحذف العملية.
+class _RecentRow extends StatelessWidget {
+  const _RecentRow({required this.items, required this.onTap, required this.onRemove});
+
+  final List<RecentSearch> items;
+  final ValueChanged<RecentSearch> onTap;
+  final ValueChanged<RecentSearch> onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final v = context.v;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            AppIcon(AppIconData.history, size: 15, color: v.muted),
+            const SizedBox(width: 6),
+            Text('عمليات بحث أخيرة', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: v.muted)),
+            const Spacer(),
+            Text('اضغط مطوّلاً للحذف', style: TextStyle(fontSize: 11, color: v.muted.withValues(alpha: 0.8))),
+          ],
+        ),
+        const SizedBox(height: 4),
+        SizedBox(
+          height: 48,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: items.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 8),
+            itemBuilder: (context, i) {
+              final r = items[i];
+              final isId = RegExp(r'^[0-9]+$').hasMatch(r.label);
+              return Center(
+                child: Semantics(
+                  button: true,
+                  label: 'أعد البحث: ${r.label}',
+                  child: PressScale(
+                    onTap: () => onTap(r),
+                    child: GestureDetector(
+                      onLongPress: () {
+                        HapticFeedback.mediumImpact();
+                        onRemove(r);
+                      },
+                      child: Container(
+                        height: 36,
+                        constraints: const BoxConstraints(maxWidth: 220),
+                        padding: const EdgeInsets.symmetric(horizontal: 13),
+                        decoration: BoxDecoration(
+                          color: v.paper2,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: v.lineStrong),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (r.kind == 'fields') ...[
+                              AppIcon(AppIconData.filter, size: 13, color: V35.brassDeep),
+                              const SizedBox(width: 6),
+                            ],
+                            Flexible(
+                              child: isId
+                                  ? Mono(r.label, size: 12.5, color: v.accentText)
+                                  : Text(r.label,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: v.accentText)),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
 }

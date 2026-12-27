@@ -447,9 +447,12 @@ class RegistryRepository {
     };
     final filledNames = nameKeys.keys.where((k) => v(k).isNotEmpty).toList();
     final others = ['ssn', 'gender', 'region', 'birth'].where((k) => v(k).isNotEmpty).toList();
+    // الحالة: alive = على قيد الحياة، dead = متوفى (عمود CI_DEAD_DT مفهرس).
+    final status = v('status');
 
     // المسار السريع: حقل اسم واحد + بحث موسّع ← FTS5 بدل LIKE '%..%'.
-    if (contains &&
+    if (status.isEmpty &&
+        contains &&
         filledNames.length == 1 &&
         others.isEmpty &&
         hasFts &&
@@ -495,17 +498,23 @@ class RegistryRepository {
         params.add(v(k));
       }
     }
+    if (status == 'dead') {
+      conds.add("CI_DEAD_DT > '0'");
+    } else if (status == 'alive') {
+      conds.add('(CI_DEAD_DT IN $_blank OR CI_DEAD_DT IS NULL)');
+    }
     if (conds.isEmpty) {
       return const SearchResult([], more: false, reading: '', error: 'أدخل معياراً واحداً على الأقل للبحث.');
     }
     final filled = filledNames.length + others.length;
-    if (!(ssn.isNotEmpty || v('birth').isNotEmpty || nameFields >= 1 || filled >= 2)) {
+    // المتوفون وحدهم مسموح (فهرس الوفاة يجعلها فورية)؛ الأحياء وحدهم واسعة جداً.
+    if (!(ssn.isNotEmpty || v('birth').isNotEmpty || nameFields >= 1 || filled >= 2 || status == 'dead')) {
       return const SearchResult([], more: false, reading: '',
           error: 'معايير البحث واسعة جداً — أضف اسماً أو رقم هوية.');
     }
     final rows = db.select('$_sel WHERE ${conds.join(' AND ')} LIMIT ${limit + 1}', params);
     return SearchResult(rows.take(limit).map(Person.fromRow).toList(),
-        more: rows.length > limit, reading: 'بحث متقدّم');
+        more: rows.length > limit, reading: status == 'dead' ? 'المتوفون' : 'بحث متقدّم');
   }
 
   /// المحافظات الموجودة فعلاً، لقائمة الاختيار.

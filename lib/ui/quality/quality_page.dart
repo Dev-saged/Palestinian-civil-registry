@@ -44,7 +44,7 @@ class _QualityPageState extends State<QualityPage> {
       _err = null;
     });
     try {
-      final q = await c.run(Q.quality);
+      final q = await c.runHeavy(Q.quality, key: 'quality');
       c.store.putCache('cache:quality2', c.fingerprint, q);
       if (mounted) setState(() => _q = q);
     } catch (e) {
@@ -244,7 +244,7 @@ class _SamplePageState extends State<_SamplePage> {
   Future<void> _more() async {
     if (_busy || _end) return;
     setState(() => _busy = true);
-    final got = await widget.controller.run(Q.qualitySample(widget.kind, _people.length));
+    final got = await widget.controller.runHeavy(Q.qualitySample(widget.kind, _people.length), key: 'qs:${widget.kind}:${_people.length}');
     if (!mounted) return;
     setState(() {
       _people.addAll(got);

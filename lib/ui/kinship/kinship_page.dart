@@ -90,7 +90,7 @@ class _KinshipPageState extends State<KinshipPage> {
       _err = null;
     });
     try {
-      final r = await _c.run(Q.kinship(_a!.id, _b!.id));
+      final r = await _c.runHeavy(Q.kinship(_a!.id, _b!.id), key: 'kin:${_a!.id}:${_b!.id}');
       if (!mounted) return;
       Haptics.confirm(context);
       setState(() => _r = r);

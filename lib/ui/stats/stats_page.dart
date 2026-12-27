@@ -49,7 +49,7 @@ class _StatsPageState extends State<StatsPage> {
       _err = null;
     });
     try {
-      final s = await c.run(Q.stats);
+      final s = await c.runHeavy(Q.stats, key: 'stats');
       c.store.putCache('cache:stats', c.fingerprint, statsToJson(s));
       if (mounted) setState(() => _s = s);
     } catch (e) {

@@ -239,6 +239,12 @@ void main() {
       expect(repo.fieldSearch({'first': 'كريم'}).people.single.id, '$k');
       expect(repo.fieldSearch({'family': 'نجار'}, contains: true).people.length, 4);
       expect(repo.fieldSearch({'gender': 'ذكر'}).error, isNotNull);
+      // المتوفون من البحث المتقدّم: وحدهم مسموح، ومع اسم العائلة يضيّقون.
+      final dead = repo.fieldSearch({'status': 'dead'});
+      expect(dead.error, isNull);
+      expect(dead.people.map((p) => p.id), ['$g']);
+      expect(repo.fieldSearch({'family': 'الأحمد', 'status': 'alive'}).people.any((p) => p.deceased), isFalse);
+      expect(repo.fieldSearch({'status': 'alive'}).error, isNotNull);
     });
 
     test('المتوفون: العدّ والتصدير', () {
@@ -269,6 +275,16 @@ void main() {
       expect(st.note('$me'), 'ملاحظة');
       st.logSearch('محمد');
       expect(st.recentSearches(), ['محمد']);
+      for (var n = 0; n < 10; n++) {
+        st.pushRecent('smart', 'اسم $n', {'q': 'اسم $n'});
+      }
+      st.pushRecent('fields', 'الأحمد متوفون', {'family': 'الأحمد', 'status': 'dead'});
+      final rec = st.recent();
+      expect(rec.length, AppStore.recentMax);
+      expect(rec.first.kind, 'fields');
+      expect(rec.first.body['status'], 'dead');
+      st.removeRecent(rec.first.key);
+      expect(st.recent().first.label, 'اسم 9');
       st.putCache('cache:x', 'fp1', {'a': 1});
       expect(st.cached('cache:x', 'fp1'), {'a': 1});
       expect(st.cached('cache:x', 'fp2'), isNull);

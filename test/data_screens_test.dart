@@ -30,6 +30,9 @@ class FakeController extends RegistryController {
 
   @override
   Future<T> run<T>(T Function(RegistryRepository r) fn) async => fn(repo);
+
+  @override
+  Future<T> runHeavy<T>(T Function(RegistryRepository r) fn, {String? key}) async => fn(repo);
 }
 
 Widget _app(Widget body, bool dark) => MaterialApp(
@@ -73,6 +76,36 @@ void main() {
       await shoot(t, '21-person-$sfx');
     });
   }
+
+  testWidgets('21-person-compact', (t) async {
+    await openShot(t, _app(PersonPage(controller: c, id: '$me'), false));
+    await settle(t);
+    await t.drag(find.byType(ListView).first, const Offset(0, -500));
+    await settle(t);
+    await shoot(t, '21-person-compact');
+  });
+
+  testWidgets('27-dead-search', (t) async {
+    await openShot(t, _app(SearchScreen(controller: c), false));
+    await t.enterText(find.byType(TextField).first, 'الاحمد');
+    await t.testTextInput.receiveAction(TextInputAction.search);
+    await settle(t);
+    await t.tap(find.text('بحث متقدّم'));
+    await settle(t);
+    final status = find.byType(DropdownButtonFormField<String>).at(1);
+    await t.ensureVisible(status);
+    await settle(t);
+    await t.tap(status);
+    await settle(t);
+    await t.tap(find.text('متوفى').last);
+    await settle(t);
+    await t.ensureVisible(find.text('ابحث بالحقول'));
+    await t.tap(find.text('ابحث بالحقول'));
+    await settle(t);
+    await t.scrollUntilVisible(find.text('النتائج:'), 300, scrollable: find.byType(Scrollable).first);
+    await settle(t);
+    await shoot(t, '27-dead-search');
+  });
 
   testWidgets('22-stats', (t) async {
     await openShot(t, _app(StatsPage(controller: c), false));

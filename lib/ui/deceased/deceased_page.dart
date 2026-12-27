@@ -91,7 +91,7 @@ class _DeceasedPageState extends State<DeceasedPage> {
     setState(() => _exporting = true);
     try {
       final path = await ExportService.tempPath('المتوفون-${ExportService.stamp()}.csv', ExportService.deceased);
-      final n = await widget.controller.run(Q.deceasedCsv(_filter, path, max));
+      final n = await widget.controller.runHeavy(Q.deceasedCsv(_filter, path, max));
       if (mounted) {
         Haptics.confirm(context);
         ScaffoldMessenger.of(context).showSnackBar(

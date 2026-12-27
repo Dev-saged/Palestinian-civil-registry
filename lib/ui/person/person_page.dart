@@ -37,6 +37,8 @@ class _PersonPageState extends State<PersonPage> {
   bool _noteSaved = true;
   bool _exporting = false;
   final _scroll = ScrollController();
+  // الرأس ينكمش عند النزول في البيانات ويعود عند القمة (بهامش يمنع الارتجاف).
+  bool _compact = false;
 
   String get _id => _stack.last;
   RegistryController get _c => widget.controller;
@@ -45,6 +47,16 @@ class _PersonPageState extends State<PersonPage> {
   void initState() {
     super.initState();
     _load();
+    _scroll.addListener(_onScroll);
+  }
+
+  void _onScroll() {
+    final o = _scroll.offset;
+    if (!_compact && o > 56) {
+      setState(() => _compact = true);
+    } else if (_compact && o < 6) {
+      setState(() => _compact = false);
+    }
   }
 
   void _load() {
@@ -61,11 +73,13 @@ class _PersonPageState extends State<PersonPage> {
       _load();
     });
     if (_scroll.hasClients) _scroll.jumpTo(0);
+    _compact = false;
   }
 
   void _back() => setState(() {
         _stack.removeLast();
         _load();
+        _compact = false;
       });
 
   @override
@@ -131,6 +145,7 @@ class _PersonPageState extends State<PersonPage> {
             return Column(
               children: [
                 _Head(
+                  compact: _compact,
                   person: d?.person,
                   fav: _fav,
                   canBack: _stack.length > 1,
@@ -275,6 +290,7 @@ class _PersonPageState extends State<PersonPage> {
 /// رأس الورقة (`.drawer-head`).
 class _Head extends StatelessWidget {
   const _Head({
+    required this.compact,
     required this.person,
     required this.fav,
     required this.canBack,
@@ -289,7 +305,7 @@ class _Head extends StatelessWidget {
   });
 
   final Person? person;
-  final bool fav, canBack, exporting;
+  final bool compact, fav, canBack, exporting;
   final VoidCallback onBack, onClose;
   final VoidCallback? onFav, onTree, onKin, onShare;
   final ValueChanged<String>? onExport;
@@ -312,9 +328,29 @@ class _Head extends StatelessWidget {
             style: const TextStyle(fontSize: 13),
           ),
         );
-    return Container(
+    final dur = context.motionEnabled ? MotionSpecs.swap : Duration.zero;
+    Widget exportMenu(Widget child) => PopupMenuButton<String>(
+          tooltip: 'تصدير',
+          enabled: !exporting && onExport != null,
+          onSelected: (k) => onExport?.call(k),
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: 'pdf', child: Text('بطاقة العائلة PDF')),
+            PopupMenuItem(value: 'csv', child: Text('العائلة إلى إكسل (CSV)')),
+            PopupMenuItem(value: 'copy', child: Text('نسخ البيانات')),
+          ],
+          child: IgnorePointer(child: child),
+        );
+    Widget line(List<Widget> items) => SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(children: [
+            for (final (k, w) in items.indexed) ...[if (k > 0) const SizedBox(width: 8), w],
+          ]),
+        );
+    return AnimatedContainer(
+      duration: dur,
+      curve: Curves.easeOutCubic,
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(18, 10, 18, 16),
+      padding: EdgeInsets.fromLTRB(18, 10, 18, compact ? 10 : 14),
       decoration: const BoxDecoration(
         gradient: V35.headGradient,
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
@@ -330,9 +366,9 @@ class _Head extends StatelessWidget {
               decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.35), borderRadius: BorderRadius.circular(3)),
             ),
           ),
-          const SizedBox(height: 12),
+          SizedBox(height: compact ? 8 : 12),
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: compact ? CrossAxisAlignment.center : CrossAxisAlignment.start,
             children: [
               if (canBack) ...[
                 Tooltip(
@@ -358,9 +394,18 @@ class _Head extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(p == null ? '—' : (p.fullName.isEmpty ? 'بلا اسم مسجّل' : p.fullName),
-                        style: const TextStyle(color: V35.parch, fontSize: 19.5, fontWeight: FontWeight.w700, height: 1.35)),
-                    const SizedBox(height: 4),
+                    AnimatedDefaultTextStyle(
+                      duration: dur,
+                      style: TextStyle(
+                          color: V35.parch,
+                          fontSize: compact ? 16.5 : 19.5,
+                          fontWeight: FontWeight.w700,
+                          height: 1.35,
+                          fontFamily: Theme.of(context).textTheme.bodyMedium?.fontFamily),
+                      child: Text(p == null ? '—' : (p.fullName.isEmpty ? 'بلا اسم مسجّل' : p.fullName),
+                          maxLines: compact ? 1 : 3, overflow: TextOverflow.ellipsis),
+                    ),
+                    SizedBox(height: compact ? 0 : 4),
                     Row(
                       children: [
                         Mono(p?.id ?? '—', size: 14.5, color: V35.brassLight),
@@ -386,47 +431,66 @@ class _Head extends StatelessWidget {
                   ],
                 ),
               ),
-              CloseX(onTap: onClose),
-            ],
-          ),
-          if (p != null) ...[
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                if (p.sex.isNotEmpty) chip('الجنس', p.sex),
-                chip('الحالة', p.deceased ? 'متوفى' : 'حي',
-                    c: p.deceased ? V35.parch.withValues(alpha: 0.8) : const Color.fromARGB(255, 143, 227, 207)),
-                if (p.region.isNotEmpty) chip('المحافظة', p.region),
-                if (p.age != null) chip('العمر', '${p.age}'),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                _HeadBtn('شجرة العائلة', AppIconData.tree, onTree, strong: true),
-                _HeadBtn('قرابة', AppIconData.kinship, onKin),
-                _HeadBtn(fav ? 'في المفضلة' : 'مفضلة', AppIconData.star, onFav, on: fav),
-                _HeadBtn('مشاركة', AppIconData.share, onShare),
+              if (compact && p != null) ...[
+                _MiniBtn(fav ? 'أزل من المفضلة' : 'أضف إلى المفضلة', AppIconData.star, onFav, on: fav),
+                const SizedBox(width: 6),
                 PopupMenuButton<String>(
-                  tooltip: 'تصدير',
-                  enabled: !exporting,
-                  onSelected: (k) => onExport?.call(k),
+                  tooltip: 'المزيد',
+                  onSelected: (k) => switch (k) {
+                    'tree' => onTree?.call(),
+                    'kin' => onKin?.call(),
+                    'share' => onShare?.call(),
+                    _ => onExport?.call(k),
+                  },
                   itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'tree', child: Text('شجرة العائلة')),
+                    PopupMenuItem(value: 'kin', child: Text('حساب القرابة')),
+                    PopupMenuItem(value: 'share', child: Text('مشاركة')),
+                    PopupMenuDivider(),
                     PopupMenuItem(value: 'pdf', child: Text('بطاقة العائلة PDF')),
                     PopupMenuItem(value: 'csv', child: Text('العائلة إلى إكسل (CSV)')),
                     PopupMenuItem(value: 'copy', child: Text('نسخ البيانات')),
                   ],
-                  child: IgnorePointer(
-                    child: _HeadBtn(exporting ? 'يجهّز…' : 'تصدير', AppIconData.download, () {}),
-                  ),
+                  child: const IgnorePointer(child: _MiniBtn('المزيد', AppIconData.more, null)),
                 ),
+                const SizedBox(width: 6),
               ],
+              CloseX(onTap: onClose),
+            ],
+          ),
+          ClipRect(
+            child: AnimatedAlign(
+              duration: dur,
+              curve: Curves.easeOutCubic,
+              alignment: Alignment.topCenter,
+              heightFactor: compact || p == null ? 0 : 1,
+              child: p == null
+                  ? const SizedBox(width: double.infinity)
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const SizedBox(height: 10),
+                        line([
+                          if (p.sex.isNotEmpty) chip('الجنس', p.sex),
+                          chip('الحالة', p.deceased ? 'متوفى' : 'حي',
+                              c: p.deceased
+                                  ? V35.parch.withValues(alpha: 0.8)
+                                  : const Color.fromARGB(255, 143, 227, 207)),
+                          if (p.region.isNotEmpty) chip('المحافظة', p.region),
+                          if (p.age != null) chip('العمر', '${p.age}'),
+                        ]),
+                        const SizedBox(height: 10),
+                        line([
+                          _HeadBtn('شجرة العائلة', AppIconData.tree, onTree, strong: true),
+                          _HeadBtn('قرابة', AppIconData.kinship, onKin),
+                          _HeadBtn(fav ? 'في المفضلة' : 'مفضلة', AppIconData.star, onFav, on: fav),
+                          _HeadBtn('مشاركة', AppIconData.share, onShare),
+                          exportMenu(_HeadBtn(exporting ? 'يجهّز…' : 'تصدير', AppIconData.download, () {})),
+                        ]),
+                      ],
+                    ),
             ),
-          ],
+          ),
         ],
       ),
     );
@@ -461,6 +525,40 @@ class _HeadBtn extends StatelessWidget {
             const SizedBox(width: 6),
             Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: fg)),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// زر أيقونة صغير للرأس المنكمش (48×48 لمس، 40 مرئي).
+class _MiniBtn extends StatelessWidget {
+  const _MiniBtn(this.label, this.icon, this.onTap, {this.on = false});
+  final String label;
+  final AppIconData icon;
+  final VoidCallback? onTap;
+  final bool on;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: label,
+      child: Semantics(
+        button: true,
+        label: label,
+        child: PressScale(
+          onTap: onTap ?? () {},
+          child: Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: on ? V35.brassLight : Colors.white.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: on ? V35.brassDeep : Colors.white.withValues(alpha: 0.18)),
+            ),
+            alignment: Alignment.center,
+            child: AppIcon(icon, size: 18, color: on ? V35.onBrass : V35.brassLight),
+          ),
         ),
       ),
     );
