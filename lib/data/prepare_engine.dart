@@ -202,9 +202,9 @@ class PrepareEngine {
     // جداول مساعدة دائمة (لا مؤقتة) حتى يثبت rowid بين محاولة وأخرى فيصحّ الاستئناف.
     _tx(() {
       db.execute('CREATE TABLE IF NOT EXISTS _prep_father AS '
-          'SELECT CF_ID_NUM person, CF_ID_RELATIVE parent FROM Relations WHERE CF_RELATIVE_CD IN (1,11)');
+          'SELECT DISTINCT CF_ID_NUM person, CF_ID_RELATIVE parent FROM Relations WHERE CF_RELATIVE_CD IN (1,11)');
       db.execute('CREATE TABLE IF NOT EXISTS _prep_mother AS '
-          'SELECT CF_ID_NUM person, CF_ID_RELATIVE parent FROM Relations WHERE CF_RELATIVE_CD IN (2,12)');
+          'SELECT DISTINCT CF_ID_NUM person, CF_ID_RELATIVE parent FROM Relations WHERE CF_RELATIVE_CD IN (2,12)');
       for (final t in ['_prep_father', '_prep_mother']) {
         db.execute('CREATE INDEX IF NOT EXISTS ${t}_p ON $t(person)');
         db.execute('CREATE INDEX IF NOT EXISTS ${t}_pa ON $t(parent)');
@@ -237,11 +237,11 @@ class PrepareEngine {
 
     _tx(() {
       db.execute('CREATE TABLE IF NOT EXISTS _prep_pat_ua AS '
-          'SELECT me.person AS person, sib.person AS ua FROM _prep_father me '
+          'SELECT DISTINCT me.person AS person, sib.person AS ua FROM _prep_father me '
           'JOIN _prep_father dp ON dp.person = me.parent '
           'JOIN _prep_father sib ON sib.parent = dp.parent AND sib.person != me.parent');
       db.execute('CREATE TABLE IF NOT EXISTS _prep_mat_ua AS '
-          'SELECT me.person AS person, sib.person AS ua FROM _prep_mother me '
+          'SELECT DISTINCT me.person AS person, sib.person AS ua FROM _prep_mother me '
           'JOIN _prep_father mp ON mp.person = me.parent '
           'JOIN _prep_father sib ON sib.parent = mp.parent AND sib.person != me.parent');
       for (final t in ['_prep_pat_ua', '_prep_mat_ua']) {
