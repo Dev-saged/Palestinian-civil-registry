@@ -1,4 +1,14 @@
-# session-handoff — 2026-12-27 (v0.2.0: الاستيراد والتجهيز والبحث)
+# session-handoff — 2026-12-27 (v0.3.1: التحويل الكامل لـ app.py)
+
+## v0.3.1 (الأحدث)
+- APK بحجم 10.6 ميجا (arm64 فقط + تصغير + ضغط .so). CI أخضر، 86 اختباراً.
+- منقول من app.py: البحث الذكي (_INTERPS + _variants + _pfx + FTS + _smart_score)، البحث بالحقول (h_search)، بطاقة الشخص (_REL_BATCH_SQL + ExtendedRelations)، القرابة (h_kinship)، الشجرة (_build_tree)، الإحصاءات، الجودة وعيّناتها.
+- جديد: قسم المتوفين وتصديره، بطاقة العائلة PDF، CSV، المفضلة، الملاحظات، سجل البحث (`lib/data/app_store.dart`).
+- كل الاستعلامات في `DbWorker` (عزلة دائمة)؛ الدوال المرسلة في `lib/data/queries.dart` ساكنة فقط.
+- التحضير v2: فهرسا CITTTTY وCI_DEAD_DT؛ القواعد الجاهزة من v0.2 تمرّ بمرحلة الفهارس مرة.
+- لم يُختبر على هاتف ولا على القاعدة الحقيقية؛ اللقطات تُظهر الحالات الفارغة فقط.
+
+## ما سبق (v0.2.0)
 
 ## الحالة
 - v0.2.0 منشور: https://github.com/Dev-saged/Palestinian-civil-registry/releases/tag/v0.2.0 — CI أخضر، 78 اختباراً.
