@@ -43,11 +43,44 @@ class RegistryController extends ChangeNotifier {
 
   bool get hasDatabase => phase == RegistryPhase.ready && worker != null;
 
-  /// ينفّذ استعلاماً في عزلة القاعدة.
+  /// ينفّذ استعلاماً سريعاً (بحث، بطاقة، شجرة، قرابة) في عزلة القاعدة.
   Future<T> run<T>(T Function(RegistryRepository r) fn) {
     final w = worker;
     if (w == null) return Future.error(StateError('لا قاعدة بيانات'));
     return w.run(fn);
+  }
+
+  /// الحسابات التي تمسح الجدول كله (إحصاءات، جودة، تصدير) في عزلة ثانية باتصال مستقل،
+  /// فلا تنتظر عمليات البحث خلفها. نفس [key] أثناء التنفيذ يعيد نفس الطلب ولا يكرّره.
+  DbWorker? _heavy;
+  Future<DbWorker>? _heavyStarting;
+  final _inflight = <String, Future<Object?>>{};
+
+  Future<T> runHeavy<T>(T Function(RegistryRepository r) fn, {String? key}) {
+    if (!hasDatabase || _dbPath == null) return Future.error(StateError('لا قاعدة بيانات'));
+    if (key != null && _inflight[key] != null) return _inflight[key]!.then((v) => v as T);
+    Future<T> go() async {
+      final w = _heavy ?? await (_heavyStarting ??= DbWorker.start(_dbPath!));
+      _heavy = w;
+      _heavyStarting = null;
+      return w.run(fn);
+    }
+
+    final f = go();
+    if (key != null) {
+      _inflight[key] = f;
+      f.whenComplete(() => _inflight.remove(key)).ignore();
+    }
+    return f;
+  }
+
+  void _closeWorkers() {
+    worker?.dispose();
+    worker = null;
+    _heavy?.dispose();
+    _heavy = null;
+    _heavyStarting = null;
+    _inflight.clear();
   }
 
   Future<void> init() async {
@@ -138,7 +171,7 @@ class RegistryController extends ChangeNotifier {
   }
 
   Future<void> _open() async {
-    worker?.dispose();
+    _closeWorkers();
     worker = await DbWorker.start(_dbPath!);
     dbBytes = File(_dbPath!).lengthSync();
     personCount = await worker!.run(_count);
@@ -150,8 +183,7 @@ class RegistryController extends ChangeNotifier {
   /// يحذف القاعدة من الهاتف (الملف الأصلي في الذاكرة لا يُمسّ).
   Future<void> deleteDatabase() async {
     _sub?.cancel();
-    worker?.dispose();
-    worker = null;
+    _closeWorkers();
     personCount = null;
     for (final s in ['', '-journal', '.part']) {
       final f = File('${_dbPath!}$s');
@@ -172,8 +204,7 @@ class RegistryController extends ChangeNotifier {
       if (paths.isEmpty) {
         return _set(File(_dbPath!).existsSync() ? phaseAfterCancel : RegistryPhase.empty);
       }
-      worker?.dispose();
-      worker = null;
+      _closeWorkers();
       store.clearCache();
       _start(paths);
     } catch (e) {
@@ -240,7 +271,7 @@ class RegistryController extends ChangeNotifier {
     try {
       FlutterForegroundTask.removeTaskDataCallback(_onTask);
     } catch (_) {}
-    worker?.dispose();
+    _closeWorkers();
     store.close();
     super.dispose();
   }
