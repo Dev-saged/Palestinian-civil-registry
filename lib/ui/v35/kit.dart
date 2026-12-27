@@ -14,6 +14,7 @@ import '../motion/press_scale.dart';
 
 TextStyle mono(double size, Color color, {FontWeight weight = FontWeight.w400}) => TextStyle(
       fontFamily: AppTheme.mono,
+      fontFamilyFallback: const [BrandConfig.fontFamily],
       fontSize: size,
       color: color,
       fontWeight: weight,

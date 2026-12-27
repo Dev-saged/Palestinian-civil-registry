@@ -310,6 +310,7 @@ class _SearchScreenState extends State<SearchScreen> {
             DropdownButtonFormField<String>(
               initialValue: value,
               isExpanded: true,
+              icon: RotatedBox(quarterTurns: 1, child: AppIcon(AppIconData.chevron, size: 16, color: v.muted)),
               decoration: v35Input(context, ''),
               items: [
                 const DropdownMenuItem(value: '', child: Text('الكل')),
