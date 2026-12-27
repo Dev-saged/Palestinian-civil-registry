@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../config/app_theme.dart';
+import '../../config/brand_config.dart';
 import '../../data/registry_controller.dart';
 import '../../data/registry_repository.dart';
 import '../icons/app_icons.dart';
@@ -536,7 +537,7 @@ class _PersonRow extends StatelessWidget {
             height: 40,
             margin: const EdgeInsetsDirectional.only(end: 12, top: 2),
             decoration: BoxDecoration(
-              color: p.female ? b.female : b.male,
+              color: _tone(context, p.female ? BrandConfig.female : BrandConfig.male),
               borderRadius: BorderRadius.circular(2),
             ),
           ),
@@ -580,3 +581,6 @@ class _PersonRow extends StatelessWidget {
     );
   }
 }
+
+Color _tone(BuildContext context, BrandTone t) =>
+    (Theme.of(context).brightness == Brightness.dark ? t.dark : t.light).toColor();
