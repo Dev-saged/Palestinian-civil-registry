@@ -2,7 +2,7 @@ name: app
 description: "السجل المدني الفلسطيني — بحث وفهرسة السجلات، يعمل بلا إنترنت"
 publish_to: 'none'
 
-version: 0.1.0+1
+version: 0.2.0+2
 
 environment:
   sdk: ^3.14.4
@@ -12,6 +12,9 @@ dependencies:
     sdk: flutter
   material_ui: ^1.1.0
   url_launcher: ^6.3.0
+  sqlite3: ^3.9.4
+  file_picker: ^13.6.3
+  path_provider: ^2.1.5
 
 dev_dependencies:
   flutter_test:

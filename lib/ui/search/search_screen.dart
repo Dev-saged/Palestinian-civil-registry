@@ -1,7 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../config/app_theme.dart';
+import '../../data/registry_controller.dart';
+import '../../data/registry_repository.dart';
 import '../icons/app_icons.dart';
+import '../import/import_panel.dart';
 import '../motion/motion.dart';
 import '../motion/press_scale.dart';
 import '../motion/staggered.dart';
@@ -13,10 +16,10 @@ import '../motion/staggered.dart';
 /// الحقول وأسماؤها مأخوذة من النموذج الفعلي: f_ssn, f_first, f_father, f_grand,
 /// f_family, f_mother, f_gender, f_region, f_birth.
 class SearchScreen extends StatefulWidget {
-  const SearchScreen({super.key, this.hasDatabase = false});
+  const SearchScreen({super.key, this.controller});
 
-  /// بلا قاعدة: الحقول تبقى ظاهرة ومفهومة، والزر الرئيسي معطّل بسبب مكتوب.
-  final bool hasDatabase;
+  /// حالة القاعدة. بلا قاعدة: الزر الرئيسي يستورد الملف بدل البحث.
+  final RegistryController? controller;
 
   @override
   State<SearchScreen> createState() => _SearchScreenState();
@@ -27,6 +30,25 @@ class _SearchScreenState extends State<SearchScreen> {
   bool _advanced = false;
   bool _flex = true;
   bool _contains = false;
+  SearchResult? _result;
+  String? _searchError;
+
+  bool get _hasDb => widget.controller?.hasDatabase ?? false;
+
+  void _search() {
+    final repo = widget.controller?.repo;
+    if (repo == null || _smart.text.trim().isEmpty) return;
+    Haptics.confirm(context);
+    FocusScope.of(context).unfocus();
+    try {
+      setState(() {
+        _result = repo.search(_smart.text);
+        _searchError = null;
+      });
+    } catch (e) {
+      setState(() => _searchError = 'تعذّر البحث: $e');
+    }
+  }
 
   @override
   void dispose() {
@@ -51,9 +73,18 @@ class _SearchScreenState extends State<SearchScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final c = widget.controller;
+    if (c == null) return _body(context);
+    return ListenableBuilder(listenable: c, builder: (context, _) => _body(context));
+  }
+
+  Widget _body(BuildContext context) {
     final b = context.brand;
     final t = Theme.of(context);
     final reading = _reading;
+    final c = widget.controller;
+    final phase = c?.phase ?? RegistryPhase.empty;
+    final busy = phase == RegistryPhase.preparing || phase == RegistryPhase.failed;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
@@ -73,6 +104,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 TextField(
                   controller: _smart,
                   onChanged: (_) => setState(() {}),
+                  onSubmitted: (_) => _search(),
                   textInputAction: TextInputAction.search,
                   autocorrect: false,
                   enableSuggestions: false,
@@ -110,22 +142,53 @@ class _SearchScreenState extends State<SearchScreen> {
         ),
         const SizedBox(height: 12),
         // زر رئيسي واحد يفعل شيئاً فعلاً: بلا قاعدة، المهمة هي استيرادها لا البحث.
-        StaggeredEntrance(
-          index: 1,
-          child: FilledButton(
-            onPressed: widget.hasDatabase
-                ? (_smart.text.trim().isEmpty ? null : () => Haptics.confirm(context))
-                : () => Haptics.tick(context),
-            style: FilledButton.styleFrom(
-              minimumSize: const Size.fromHeight(52),
-              textStyle: t.textTheme.titleMedium,
+        if (busy)
+          ImportPanel(controller: c!)
+        else
+          StaggeredEntrance(
+            index: 1,
+            child: FilledButton(
+              onPressed: switch (phase) {
+                RegistryPhase.ready => _smart.text.trim().isEmpty ? null : _search,
+                RegistryPhase.copying || RegistryPhase.checking => null,
+                _ => () {
+                    Haptics.tick(context);
+                    c?.pick();
+                  },
+              },
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(52),
+                textStyle: t.textTheme.titleMedium,
+              ),
+              child: Text(switch (phase) {
+                RegistryPhase.ready => 'ابحث',
+                RegistryPhase.copying => 'يُنسخ الملف إلى التطبيق…',
+                RegistryPhase.checking => 'لحظة…',
+                _ => 'اختر ملف قاعدة السجل',
+              }),
             ),
-            child: Text(widget.hasDatabase ? 'ابحث' : 'اختر ملف قاعدة السجل'),
           ),
-        ),
-        if (!widget.hasDatabase) ...[
+        if (phase == RegistryPhase.copying) ...[
+          const SizedBox(height: 8),
+          Text('الملفات الكبيرة تأخذ دقائق في النسخ. لا تغلق التطبيق.',
+              style: t.textTheme.bodySmall, textAlign: TextAlign.center),
+        ],
+        if (phase == RegistryPhase.empty || phase == RegistryPhase.copying) ...[
           const SizedBox(height: 28),
           StaggeredEntrance(index: 2, child: _FirstRunSteps()),
+        ],
+        if (_hasDb && _searchError != null) ...[
+          const SizedBox(height: 16),
+          Text(_searchError!, style: t.textTheme.bodyMedium?.copyWith(color: b.danger)),
+        ],
+        if (_hasDb && _result != null) ...[
+          const SizedBox(height: 20),
+          _Results(result: _result!),
+        ],
+        if (_hasDb && _result == null && c?.personCount != null) ...[
+          const SizedBox(height: 14),
+          Text('في القاعدة ${_fmt(c!.personCount!)} شخصاً',
+              style: t.textTheme.bodySmall, textAlign: TextAlign.center),
         ],
         const SizedBox(height: 24),
         StaggeredEntrance(
@@ -322,9 +385,9 @@ class _Field extends StatelessWidget {
 /// ما يحدث عند اختيار الملف — ثلاث خطوات، تملأ الشاشة بما هو صحيح لا بحشو.
 class _FirstRunSteps extends StatelessWidget {
   static const _steps = [
-    ('اختر الملف', 'ملف SQLite من ذاكرة الهاتف — لا يُنسخ داخل التطبيق ولا يُرفع لأي مكان'),
-    ('يُفحص', 'الجداول والأعمدة السبعة عشر، وعدد السجلات قبل أي تغيير'),
-    ('يُفهرس', 'الفهارس وFTS5 مرة واحدة — يمكن قطعها وتُستأنف من نقطتها'),
+    ('اختر الملف', 'ملف واحد، أو كل الأجزاء المقسّمة معاً، أو ملف مضغوط ‎.gz — لا يُرفع لأي مكان'),
+    ('يُجمَّع ويُفحص', 'تُوصل الأجزاء بترتيبها ويُتحقق أنها قاعدة السجل بجداولها وأعمدتها'),
+    ('يُحضَّر على مراحل', 'الفهارس والأسماء والقرابة — إن انقطع يُستأنف من حيث توقف'),
   ];
 
   @override
@@ -392,6 +455,128 @@ class _Switch extends StatelessWidget {
       contentPadding: EdgeInsets.zero,
       title: Text(title, style: t.textTheme.bodyMedium),
       subtitle: Text(note, style: t.textTheme.labelSmall),
+    );
+  }
+}
+
+String _fmt(int n) {
+  final s = n.toString();
+  final out = StringBuffer();
+  for (var i = 0; i < s.length; i++) {
+    if (i > 0 && (s.length - i) % 3 == 0) out.write(',');
+    out.write(s[i]);
+  }
+  return out.toString();
+}
+
+/// النتائج: سطر عدّ، ثم صفوف مفصولة بخطوط شعرية — لا بطاقات متكررة.
+class _Results extends StatelessWidget {
+  const _Results({required this.result});
+
+  final SearchResult result;
+
+  @override
+  Widget build(BuildContext context) {
+    final b = context.brand;
+    final t = Theme.of(context);
+    final r = result;
+    if (r.people.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 24),
+        child: Column(
+          children: [
+            Text('لا نتائج', style: t.textTheme.titleMedium),
+            const SizedBox(height: 4),
+            Text('قُرئ كـ ${r.reading}. جرّب كلمة أقل، أو افتح البحث المتقدّم.',
+                style: t.textTheme.bodySmall, textAlign: TextAlign.center),
+          ],
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          r.more
+              ? 'أكثر من ${r.people.length} نتيجة — أضف اسم الأب أو العائلة للتضييق'
+              : '${r.people.length} نتيجة',
+          style: t.textTheme.labelLarge,
+        ),
+        const SizedBox(height: 8),
+        for (var i = 0; i < r.people.length; i++) ...[
+          if (i > 0) Divider(height: 1, color: b.line),
+          StaggeredEntrance(index: i, child: _PersonRow(p: r.people[i])),
+        ],
+      ],
+    );
+  }
+}
+
+class _PersonRow extends StatelessWidget {
+  const _PersonRow({required this.p});
+
+  final Person p;
+
+  @override
+  Widget build(BuildContext context) {
+    final b = context.brand;
+    final t = Theme.of(context);
+    final meta = [
+      if (p.birth.isNotEmpty) p.birth,
+      if (p.city.isNotEmpty) p.city,
+      if (p.mother.isNotEmpty) 'الأم: ${p.mother}',
+    ].join('  ·  ');
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 4,
+            height: 40,
+            margin: const EdgeInsetsDirectional.only(end: 12, top: 2),
+            decoration: BoxDecoration(
+              color: p.female ? b.female : b.male,
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(p.fullName.isEmpty ? 'بلا اسم مسجّل' : p.fullName,
+                          style: t.textTheme.titleMedium),
+                    ),
+                    if (p.deceased)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(
+                          border: Border.all(color: b.mute),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text('متوفى', style: t.textTheme.labelSmall),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: Text(p.id,
+                      style: t.textTheme.bodyMedium
+                          ?.copyWith(color: b.mute, fontFeatures: AppTheme.tabularFigures)),
+                ),
+                if (meta.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(meta, style: t.textTheme.bodySmall),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

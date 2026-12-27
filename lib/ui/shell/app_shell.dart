@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../config/app_theme.dart';
 import '../../config/brand_config.dart';
+import '../../data/registry_controller.dart';
 import '../../update/update_banner.dart';
 import '../icons/app_icons.dart';
 import '../motion/motion.dart';
@@ -27,6 +28,19 @@ class _Destination {
 
 class _AppShellState extends State<AppShell> {
   int _index = 0;
+  final _registry = RegistryController();
+
+  @override
+  void initState() {
+    super.initState();
+    _registry.init();
+  }
+
+  @override
+  void dispose() {
+    _registry.dispose();
+    super.dispose();
+  }
 
   static const _destinations = <_Destination>[
     _Destination('بحث', AppIconData.search, SearchScreen(key: ValueKey('search'))),
@@ -74,7 +88,9 @@ class _AppShellState extends State<AppShell> {
           Expanded(
             child: AnimatedSwitcher(
               duration: context.motionEnabled ? MotionSpecs.swap : Duration.zero,
-              child: _destinations[_index].page,
+              child: _index == 0
+                  ? SearchScreen(key: const ValueKey('search'), controller: _registry)
+                  : _destinations[_index].page,
             ),
           ),
         ],
