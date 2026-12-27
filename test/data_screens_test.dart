@@ -92,7 +92,10 @@ void main() {
     await settle(t);
     await t.tap(find.text('بحث متقدّم'));
     await settle(t);
-    await t.tap(find.byType(DropdownButtonFormField<String>).at(1));
+    final status = find.byType(DropdownButtonFormField<String>).at(1);
+    await t.ensureVisible(status);
+    await settle(t);
+    await t.tap(status);
     await settle(t);
     await t.tap(find.text('متوفى').last);
     await settle(t);
