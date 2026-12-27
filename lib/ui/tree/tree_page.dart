@@ -40,6 +40,8 @@ class _TreePageState extends State<TreePage> {
         ..clear()
         ..addAll(_path);
     }
+    // الرأس خارج FutureBuilder: يُعاد بناؤه ليظهر اسم العائلة وعدد الأفراد.
+    if (mounted) setState(() {});
     return r;
   }
 

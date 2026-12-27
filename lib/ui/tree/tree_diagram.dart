@@ -97,10 +97,13 @@ class _TreeDiagramState extends State<TreeDiagram> {
     return (out, Size(width, y - _gapY + _pad));
   }
 
-  void _center(List<_Laid> laid, {bool force = false}) {
+  void _center(List<_Laid> laid, Size canvas, {bool force = false}) {
     if (_viewport == Size.zero) return;
     if (!force && _centeredOn == widget.focusId) return;
     _centeredOn = widget.focusId;
+    // شجرة صغيرة تُعرض كاملة؛ الكبيرة تبدأ عند الشخص.
+    final fitScale = math.min(_viewport.width / canvas.width, _viewport.height / canvas.height);
+    if (!force && fitScale >= 0.6) return _fit(canvas);
     final f = laid.where((l) => l.n.person.id == widget.focusId).firstOrNull ?? laid.last;
     const s = 0.9;
     final dx = _viewport.width / 2 - (f.x + _w / 2) * s;
@@ -138,7 +141,7 @@ class _TreeDiagramState extends State<TreeDiagram> {
     return LayoutBuilder(builder: (context, box) {
       _viewport = box.biggest;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _center(laid);
+        if (mounted) _center(laid, canvas);
       });
       return Stack(
         children: [
@@ -198,7 +201,7 @@ class _TreeDiagramState extends State<TreeDiagram> {
                 const SizedBox(height: 10),
                 _Fab(AppIconData.tree, 'عرض الشجرة كلها', () => _fit(canvas)),
                 const SizedBox(height: 10),
-                _Fab(AppIconData.idcard, 'الذهاب للشخص', () => _center(laid, force: true)),
+                _Fab(AppIconData.idcard, 'الذهاب للشخص', () => _center(laid, canvas, force: true)),
               ],
             ),
           ),

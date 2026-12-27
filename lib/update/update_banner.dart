@@ -110,28 +110,28 @@ class _UpdateBannerState extends State<UpdateBanner> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          Text(title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(color: V35.parch, fontSize: 15, fontWeight: FontWeight.w700)),
+                          const SizedBox(height: 4),
                           Row(
                             children: [
-                              Flexible(
-                                child: Text(title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(color: V35.parch, fontSize: 15, fontWeight: FontWeight.w700)),
-                              ),
-                              const SizedBox(width: 8),
                               _VersionPill(version),
+                              if (hint.isNotEmpty) ...[
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Text(hint,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                          color: V35.brassLight.withValues(alpha: 0.95),
+                                          fontSize: 12.5,
+                                          fontFeatures: AppTheme.tabularFigures)),
+                                ),
+                              ],
                             ],
                           ),
-                          if (hint.isNotEmpty) ...[
-                            const SizedBox(height: 2),
-                            Text(hint,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                    color: V35.brassLight.withValues(alpha: 0.95),
-                                    fontSize: 12.5,
-                                    fontFeatures: AppTheme.tabularFigures)),
-                          ],
                         ],
                       ),
                     ),
