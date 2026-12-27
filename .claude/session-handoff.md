@@ -1,6 +1,13 @@
 # session-handoff — 2026-12-27 (v0.3.1: التحويل الكامل لـ app.py)
 
-## v0.6.0 (الأحدث)
+## v0.7.0 (الأحدث)
+- التحديث: مدير واحد في AppShell (`_update`) يمرّ للشريط و`SettingsPage(update:)`. `checkNow()` + `CheckResult` + `doneBytes/totalBytes`. الواجهة كلها في `lib/update/update_banner.dart`: `UpdateBanner`، `showUpdateSheet`/`UpdateSheet`، `UpdateSettingsCard`، `GoldBar`. `currentVersionName` عبر `--dart-define=VERSION_NAME`.
+- النشر للجميع: المستودع عام، و`releases/latest/download/version.json` يعمل دون تسجيل دخول (تحقّقت).
+- الشجرة: `lib/ui/tree/tree_diagram.dart` (مخطط بتخطيط مرتب، InteractiveViewer، طيّ، دليل ألوان)؛ «قائمة» باقية.
+- الإعدادات: `RegistryRepository.health()` (العلاقات، الأكواد، normalized/fts/extended) عبر runHeavy ومحفوظ `cache:health`.
+- صفحة المتوفين كانت ترمي خطأ في initState (FocusScope) — أُصلح.
+
+## v0.6.0
 - عزلتان: `worker` للبحث والبطاقة والشجرة، و`runHeavy` (عزلة ثانية تُفتح عند أول طلب) للإحصائيات والجودة وعيناتها والقرابة وتصدير المتوفين، مع منع التكرار بمفتاح.
 - قياس على قاعدة اصطناعية مليون شخص (dart محلي في /opt/dart-sdk، حزمة /tmp/bench): البحث الذكي 9–70ms، بالحقول 30–60ms، الإحصائيات 3.4ث، الجودة 2.9ث. سبب الدقائق على الهاتف الأرجح: البحث كان ينتظر خلف حساب ثقيل في نفس العزلة. لم يُثبت على القاعدة الحقيقية.
 - `AppStore.recent` (جدول recent: kind/label/body) بدل سطر النص؛ `fieldSearch` يقبل `status` (alive/dead، `CI_DEAD_DT > '0'`).
