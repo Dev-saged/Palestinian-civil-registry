@@ -1,16 +1,13 @@
-import 'dart:io';
-import 'dart:ui' as ui;
 
 import 'package:app/app.dart';
 import 'package:app/config/app_theme.dart';
-import 'package:app/config/brand_config.dart';
 import 'package:app/update/update_banner.dart';
 import 'package:app/update/update_checker.dart';
 import 'package:app/update/update_manager.dart';
-import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'shot_helpers.dart';
 
 /// صور كل شاشة في build/screens (فاتح وداكن وخط كبير)، ينشرها CI في فرع screens.
 /// شاشة جديدة = سطر في [screens]: الاسم وما يوصل إليها.
@@ -23,48 +20,11 @@ final screens = <String, Future<void> Function(WidgetTester)>{
   '06-settings': (t) => t.tap(find.byTooltip('الإعدادات')),
 };
 
-Future<void> _fonts() async {
-  final manifest = await rootBundle.loadStructuredData('FontManifest.json', (s) async => s);
-  final paths = RegExp(r'"asset":"([^"]+)"').allMatches(manifest).map((m) => m.group(1)!);
-  final loader = FontLoader(BrandConfig.fontFamily);
-  for (final p in paths.where((p) => !p.startsWith('packages/') && !p.contains('MaterialIcons'))) {
-    loader.addFont(rootBundle.load(p));
-  }
-  await loader.load();
-  final system = FontLoader('Roboto');
-  for (final f in Directory('test/fonts').listSync().whereType<File>().where((f) => f.path.endsWith('.ttf'))) {
-    system.addFont(Future.value(ByteData.sublistView(f.readAsBytesSync())));
-  }
-  await system.load();
-}
-
-Future<void> _shoot(WidgetTester tester, String name) async {
-  final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(const ValueKey('shot')));
-  await tester.runAsync(() async {
-    final image = await boundary.toImage(pixelRatio: 2);
-    final data = await image.toByteData(format: ui.ImageByteFormat.png);
-    File('build/screens/$name.png')
-      ..createSync(recursive: true)
-      ..writeAsBytesSync(data!.buffer.asUint8List());
-    image.dispose();
-  });
-}
-
-Future<void> _open(WidgetTester tester, Widget app, {bool dark = false, double text = 1}) async {
-  tester.view.physicalSize = const Size(780, 1688);
-  tester.view.devicePixelRatio = 2;
-  tester.platformDispatcher.platformBrightnessTestValue = dark ? Brightness.dark : Brightness.light;
-  tester.platformDispatcher.textScaleFactorTestValue = text;
-  addTearDown(tester.view.reset);
-  addTearDown(tester.platformDispatcher.clearAllTestValues);
-  await tester.pumpWidget(RepaintBoundary(key: const ValueKey('shot'), child: app));
-}
-
-Future<void> _settle(WidgetTester tester) async {
-  for (var i = 0; i < 25; i++) {
-    await tester.pump(const Duration(milliseconds: 100));
-  }
-}
+Future<void> _fonts() => loadFonts();
+Future<void> _shoot(WidgetTester t, String n) => shoot(t, n);
+Future<void> _open(WidgetTester t, Widget app, {bool dark = false, double text = 1}) =>
+    openShot(t, app, dark: dark, text: text);
+Future<void> _settle(WidgetTester t) => settle(t);
 
 void main() {
   setUpAll(_fonts);
