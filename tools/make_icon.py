@@ -1,187 +1,138 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""يولّد أيقونة التطبيق: خاتم ختم نحاسي بداخله عقدة نسب، على أخضر بترولي.
+"""يطوّر أيقونة ساجد الأصلية (assets/icon/source.png) إلى أيقونة تطبيق كاملة.
 
-الشكل من عالم المنتج نفسه — ختم السجل، وثلاث عقد نازلة تمثّل النسب — لا من موضة
-تصميم. البروز من الإضاءة لا من تدرّج مسطّح: ضوء من أعلى اليمين، حافة فاتحة فوق،
-ظل داخلي تحت، وظل ساقط خفيف.
+التصميم نفسه لا يتغيّر: الخاتم الذهبي، اسم «السجل المدني الفلسطيني» على محيطه،
+النجمة، الشخص، والهلال الحاضن. ما يُضاف هو ما تحتاجه أيقونة تطبيق ولا تحتاجه صورة:
 
-    python3 tools/make_icon.py            # يكتب في assets/icon/
-    python3 tools/make_icon.py --install  # ويضعها أيضاً في android/.../res
+1. قصّ نظيف للختم بلا الهالة المتسرّبة والأرضية المقطوعة أسفل الصورة الأصلية.
+2. منطقة أمان أندرويد (66 من 108): الأيقونة الأصلية كانت تُقصّ حوافها الذهبية في
+   المشغّلات الدائرية والمستديرة.
+3. بروز: ظل ساقط تحت الختم، وحافة ضوء على قوسه العلوي، وتباين أوضح للذهب.
+4. نسخة أحادية اللون لثيمات أندرويد 13+ (أيقونات «Themed»).
 
-المخرجات: foreground وbackground وmonochrome بصيغة 1024، ثم mipmaps لخمس كثافات.
+    python3 tools/make_icon.py                  # يكتب في assets/icon/ و android-res/
 """
 import math
 import os
 import sys
 
-import cairocffi as cairo
+from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT = os.path.join(ROOT, "assets", "icon")
+ICON = os.path.join(ROOT, "assets", "icon")
+RES = os.path.join(ROOT, "android-res")
+SRC = os.path.join(ICON, "source.png")
+
+# قياسات الختم في الصورة الأصلية (826×758): مركز الحلقة الذهبية الخارجية ونصف قطرها.
+CX, CY, R = 418, 413, 335
+R_OUT = R + 6
+
 S = 1024
+SAFE = 0.611  # 66dp من 108dp
 
-# نفس قيم BrandConfig: teal-900 الأرضية، النحاس اللكنة.
-TEAL_DEEP = (0x08 / 255, 0x28 / 255, 0x25 / 255)
-TEAL = (0x0B / 255, 0x36 / 255, 0x34 / 255)
-TEAL_LIFT = (0x14 / 255, 0x51 / 255, 0x4C / 255)
-BRASS_HI = (0xF0 / 255, 0xD4 / 255, 0x95 / 255)
-BRASS = (0xC8 / 255, 0x97 / 255, 0x45 / 255)
-BRASS_LO = (0x7A / 255, 0x55 / 255, 0x18 / 255)
-
-# منطقة الأمان في أيقونة أندرويد المتكيّفة: 66 من 108 — المحتوى داخل 0.61 من الضلع.
-SAFE = 0.61
+BG_IN = (34, 92, 87)
+BG_OUT = (11, 38, 37)
 
 
-def brass_gradient(cx, cy, r):
-    """تدرّج معدني: ضوء من أعلى اليمين، ومعدن داكن أسفل اليسار."""
-    g = cairo.LinearGradient(cx + r * 0.6, cy - r, cx - r * 0.6, cy + r)
-    g.add_color_stop_rgb(0.00, *BRASS_HI)
-    g.add_color_stop_rgb(0.42, *BRASS)
-    g.add_color_stop_rgb(1.00, *BRASS_LO)
-    return g
+def crop_disc():
+    """الختم وحده، دائرة شفافة الخارج."""
+    src = Image.open(SRC).convert("RGBA")
+    box = (CX - R_OUT, CY - R_OUT, CX + R_OUT, CY + R_OUT)
+    canvas = Image.new("RGBA", (2 * R_OUT, 2 * R_OUT), (0, 0, 0, 0))
+    canvas.paste(src.crop((max(0, box[0]), max(0, box[1]),
+                           min(src.width, box[2]), min(src.height, box[3]))),
+                 (max(0, -box[0]), max(0, -box[1])))
+    big = 4
+    mask = Image.new("L", (2 * R_OUT * big, 2 * R_OUT * big), 0)
+    ImageDraw.Draw(mask).ellipse((0, 0, 2 * R_OUT * big - 1, 2 * R_OUT * big - 1), fill=255)
+    mask = mask.resize(canvas.size, Image.LANCZOS)
+    canvas.putalpha(ImageChops.multiply(canvas.getchannel("A"), mask))
+    return canvas
 
 
-def node(ctx, cx, cy, r):
-    """عقدة نسب مصمتة ببروز: جسم معدني، حافة فاتحة فوق، ظل تحت."""
-    ctx.save()
-    ctx.arc(cx, cy + r * 0.10, r, 0, 2 * math.pi)
-    ctx.set_source_rgba(0, 0, 0, 0.32)
-    ctx.fill()
-    ctx.arc(cx, cy, r, 0, 2 * math.pi)
-    ctx.set_source(brass_gradient(cx, cy, r))
-    ctx.fill_preserve()
-    ctx.set_line_width(r * 0.14)
-    ctx.set_source_rgba(*BRASS_HI, 0.55)
-    ctx.new_sub_path()
-    ctx.arc(cx, cy, r * 0.93, math.pi * 1.15, math.pi * 1.95)
-    ctx.stroke()
-    ctx.restore()
+def enhance(disc):
+    """ذهب أوضح وحواف أنظف، بلا تغيير الألوان."""
+    rgb = disc.convert("RGB")
+    rgb = ImageEnhance.Contrast(rgb).enhance(1.08)
+    rgb = ImageEnhance.Color(rgb).enhance(1.10)
+    rgb = rgb.filter(ImageFilter.UnsharpMask(radius=1.6, percent=70, threshold=2))
+    out = rgb.convert("RGBA")
+    out.putalpha(disc.getchannel("A"))
+    return out
 
 
-def draw_background(path):
-    surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, S, S)
-    ctx = cairo.Context(surf)
-    ctx.rectangle(0, 0, S, S)
-    ctx.set_source_rgb(*TEAL)
-    ctx.fill()
-    # ضوء ناعم من أعلى اليمين يعطي الأرضية عمقاً بدل لون مسطّح
-    g = cairo.RadialGradient(S * 0.72, S * 0.24, S * 0.04, S * 0.72, S * 0.24, S * 0.95)
-    g.add_color_stop_rgba(0, *TEAL_LIFT, 1)
-    g.add_color_stop_rgba(1, *TEAL_DEEP, 1)
-    ctx.rectangle(0, 0, S, S)
-    ctx.set_source(g)
-    ctx.fill()
-    surf.write_to_png(path)
+def rim_light(disc):
+    """حافة ضوء على القوس العلوي للحلقة الخارجية — مصدر الضوء أعلى اليسار."""
+    w = disc.width
+    layer = Image.new("RGBA", (w * 2, w * 2), (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    pad = int(w * 2 * 0.012)
+    d.arc((pad, pad, w * 2 - pad, w * 2 - pad), start=200, end=320,
+          fill=(255, 236, 190, 150), width=max(2, int(w * 2 * 0.010)))
+    layer = layer.filter(ImageFilter.GaussianBlur(w * 2 * 0.004)).resize((w, w), Image.LANCZOS)
+    return Image.alpha_composite(disc, layer)
 
 
-def draw_glyph(ctx, mono=False):
-    """خاتم الختم + ثلاث عقد نسب. mono: مسطّح أبيض لأيقونة أندرويد أحادية اللون."""
-    cx = cy = S / 2
-    ring_r = S * SAFE * 0.47
-    ring_w = S * 0.052
-
-    def paint(cx_, cy_, r_):
-        if mono:
-            ctx.set_source_rgb(1, 1, 1)
-        else:
-            ctx.set_source(brass_gradient(cx_, cy_, r_))
-
-    if not mono:
-        ctx.save()
-        ctx.arc(cx, cy + S * 0.012, ring_r, 0, 2 * math.pi)
-        ctx.set_line_width(ring_w)
-        ctx.set_source_rgba(0, 0, 0, 0.30)
-        ctx.stroke()
-        ctx.restore()
-
-    ctx.save()
-    ctx.arc(cx, cy, ring_r, 0, 2 * math.pi)
-    ctx.set_line_width(ring_w)
-    paint(cx, cy, ring_r)
-    ctx.stroke()
-    ctx.restore()
-
-    if not mono:
-        ctx.save()
-        ctx.new_sub_path()
-        ctx.arc(cx, cy, ring_r + ring_w * 0.30, math.pi * 1.10, math.pi * 1.90)
-        ctx.set_line_width(ring_w * 0.26)
-        ctx.set_source_rgba(*BRASS_HI, 0.75)
-        ctx.stroke()
-        ctx.restore()
-
-    nr = S * 0.062
-    top = (cx, cy - ring_r * 0.46)
-    left = (cx - ring_r * 0.42, cy + ring_r * 0.44)
-    right = (cx + ring_r * 0.42, cy + ring_r * 0.44)
-
-    ctx.save()
-    ctx.set_line_width(S * 0.030)
-    ctx.set_line_cap(cairo.LINE_CAP_ROUND)
-    if mono:
-        ctx.set_source_rgb(1, 1, 1)
-    else:
-        ctx.set_source_rgb(*BRASS)
-    ctx.move_to(*top)
-    ctx.line_to(cx, cy + ring_r * 0.02)
-    ctx.move_to(left[0], cy + ring_r * 0.02)
-    ctx.line_to(right[0], cy + ring_r * 0.02)
-    ctx.move_to(left[0], cy + ring_r * 0.02)
-    ctx.line_to(*left)
-    ctx.move_to(right[0], cy + ring_r * 0.02)
-    ctx.line_to(*right)
-    ctx.stroke()
-    ctx.restore()
-
-    for p, r in ((top, nr * 1.18), (left, nr), (right, nr)):
-        if mono:
-            ctx.save()
-            ctx.arc(p[0], p[1], r, 0, 2 * math.pi)
-            ctx.set_source_rgb(1, 1, 1)
-            ctx.fill()
-            ctx.restore()
-        else:
-            node(ctx, p[0], p[1], r)
+def with_shadow(disc, size):
+    """الختم مع ظل ساقط، على لوحة شفافة بحجم size."""
+    canvas = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    d = int(size * SAFE)
+    disc_s = disc.resize((d, d), Image.LANCZOS)
+    off = (size - d) // 2
+    shadow = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    a = disc_s.getchannel("A").point(lambda v: int(v * 0.55))
+    sh = Image.new("RGBA", (d, d), (0, 0, 0, 255))
+    sh.putalpha(a)
+    shadow.paste(sh, (off, off + int(size * 0.018)), sh)
+    shadow = shadow.filter(ImageFilter.GaussianBlur(size * 0.016))
+    canvas = Image.alpha_composite(canvas, shadow)
+    canvas.paste(disc_s, (off, off), disc_s)
+    return canvas
 
 
-def draw_foreground(path, mono=False):
-    surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, S, S)
-    ctx = cairo.Context(surf)
-    draw_glyph(ctx, mono=mono)
-    surf.write_to_png(path)
+def background(size):
+    bg = Image.new("RGB", (size, size), BG_OUT)
+    px = bg.load()
+    cx, cy = size * 0.42, size * 0.36
+    maxd = math.hypot(size, size) * 0.72
+    for y in range(size):
+        for x in range(size):
+            t = min(1.0, math.hypot(x - cx, y - cy) / maxd)
+            t = t * t * (3 - 2 * t)
+            px[x, y] = tuple(int(BG_IN[i] + (BG_OUT[i] - BG_IN[i]) * t) for i in range(3))
+    return bg.convert("RGBA")
 
 
-def draw_legacy(path, size):
-    """أيقونة قديمة كاملة: الأرضية + الشكل، بزوايا دائرية."""
-    surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, S, S)
-    ctx = cairo.Context(surf)
-    r = S * 0.22
-    ctx.new_path()
-    ctx.arc(r, r, r, math.pi, 1.5 * math.pi)
-    ctx.arc(S - r, r, r, 1.5 * math.pi, 2 * math.pi)
-    ctx.arc(S - r, S - r, r, 0, 0.5 * math.pi)
-    ctx.arc(r, S - r, r, 0.5 * math.pi, math.pi)
-    ctx.close_path()
-    ctx.clip()
-    g = cairo.RadialGradient(S * 0.72, S * 0.24, S * 0.04, S * 0.72, S * 0.24, S * 0.95)
-    g.add_color_stop_rgba(0, *TEAL_LIFT, 1)
-    g.add_color_stop_rgba(1, *TEAL_DEEP, 1)
-    ctx.rectangle(0, 0, S, S)
-    ctx.set_source(g)
-    ctx.fill()
-    draw_glyph(ctx)
+def monochrome(disc, size):
+    """خطوط الختم الفاتحة (الذهب والكريمي) بيضاء على شفاف."""
+    d = int(size * SAFE)
+    disc_s = disc.resize((d, d), Image.LANCZOS)
+    rgb = disc_s.convert("RGB")
+    lum = rgb.convert("L")
+    r, g, b = rgb.split()
+    warm = ImageChops.subtract(r, b)
+    bright = lum.point(lambda v: 255 if v > 150 else 0)
+    gold = warm.point(lambda v: 255 if v > 70 else 0)
+    mask = ImageChops.lighter(bright, gold)
+    mask = ImageChops.multiply(mask, disc_s.getchannel("A")).filter(ImageFilter.GaussianBlur(0.6))
+    out = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    white = Image.new("RGBA", (d, d), (255, 255, 255, 255))
+    white.putalpha(mask)
+    off = (size - d) // 2
+    out.paste(white, (off, off), white)
+    return out
 
-    if size == S:
-        surf.write_to_png(path)
-        return
-    small = cairo.ImageSurface(cairo.FORMAT_ARGB32, size, size)
-    sc = cairo.Context(small)
-    sc.scale(size / S, size / S)
-    sc.set_source_surface(surf, 0, 0)
-    sc.get_source().set_filter(cairo.FILTER_BEST)
-    sc.paint()
-    small.write_to_png(path)
+
+def legacy(fg, bg, size):
+    """الأيقونة القديمة (قبل أندرويد 8): مربع بزوايا مستديرة."""
+    full = Image.alpha_composite(bg.resize((S, S)), fg.resize((S, S), Image.LANCZOS))
+    big = 4
+    m = Image.new("L", (S * big, S * big), 0)
+    ImageDraw.Draw(m).rounded_rectangle((0, 0, S * big - 1, S * big - 1), radius=int(S * big * 0.22), fill=255)
+    m = m.resize((S, S), Image.LANCZOS)
+    full.putalpha(m)
+    return full.resize((size, size), Image.LANCZOS)
 
 
 ADAPTIVE_XML = """<?xml version="1.0" encoding="utf-8"?>
@@ -191,51 +142,48 @@ ADAPTIVE_XML = """<?xml version="1.0" encoding="utf-8"?>
     <monochrome android:drawable="@mipmap/ic_launcher_monochrome"/>
 </adaptive-icon>
 """
-
 DENSITIES = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
-ADAPTIVE_DENSITIES = {"mdpi": 108, "hdpi": 162, "xhdpi": 216, "xxhdpi": 324, "xxxhdpi": 432}
-
-
-def scaled(src_png, dst_png, size):
-    src = cairo.ImageSurface.create_from_png(src_png)
-    out = cairo.ImageSurface(cairo.FORMAT_ARGB32, size, size)
-    ctx = cairo.Context(out)
-    ctx.scale(size / src.get_width(), size / src.get_height())
-    ctx.set_source_surface(src, 0, 0)
-    ctx.get_source().set_filter(cairo.FILTER_BEST)
-    ctx.paint()
-    out.write_to_png(dst_png)
-
-
-def install(res_dir):
-    os.makedirs(os.path.join(res_dir, "mipmap-anydpi-v26"), exist_ok=True)
-    with open(os.path.join(res_dir, "mipmap-anydpi-v26", "ic_launcher.xml"), "w") as f:
-        f.write(ADAPTIVE_XML)
-    for name, px in DENSITIES.items():
-        d = os.path.join(res_dir, "mipmap-" + name)
-        os.makedirs(d, exist_ok=True)
-        draw_legacy(os.path.join(d, "ic_launcher.png"), px)
-        a = ADAPTIVE_DENSITIES[name]
-        scaled(os.path.join(OUT, "foreground.png"), os.path.join(d, "ic_launcher_foreground.png"), a)
-        scaled(os.path.join(OUT, "background.png"), os.path.join(d, "ic_launcher_background.png"), a)
-        scaled(os.path.join(OUT, "monochrome.png"), os.path.join(d, "ic_launcher_monochrome.png"), a)
-    print("رُكِّبت الأيقونة في " + res_dir)
+ADAPTIVE = {"mdpi": 108, "hdpi": 162, "xhdpi": 216, "xxhdpi": 324, "xxxhdpi": 432}
 
 
 def main():
-    os.makedirs(OUT, exist_ok=True)
-    draw_background(os.path.join(OUT, "background.png"))
-    draw_foreground(os.path.join(OUT, "foreground.png"))
-    draw_foreground(os.path.join(OUT, "monochrome.png"), mono=True)
-    draw_legacy(os.path.join(OUT, "preview.png"), S)
-    print("الأيقونة في " + OUT)
+    disc = rim_light(enhance(crop_disc()))
+    fg = with_shadow(disc, S)
+    bg = background(S)
+    mono = monochrome(disc, S)
 
-    if "--install" in sys.argv:
-        res = os.path.join(ROOT, "android", "app", "src", "main", "res")
-        if not os.path.isdir(os.path.dirname(res)):
-            print("لا مجلد android بعد — يُولَّد في CI، والتركيب يجري هناك", file=sys.stderr)
-            return 0
-        install(res)
+    fg.save(os.path.join(ICON, "foreground.png"))
+    bg.save(os.path.join(ICON, "background.png"))
+    mono.save(os.path.join(ICON, "monochrome.png"))
+    disc.resize((S, S), Image.LANCZOS).save(os.path.join(ICON, "emblem.png"))
+
+    # معاينة بحجم المشغّل الحقيقي: الدائرة المرئية 72dp من 108، على شاشة xxhdpi
+    circle = Image.alpha_composite(bg, fg)
+    big = 4
+    m = Image.new("L", (S * big, S * big), 0)
+    vis = int(S * big * (72 / 108))
+    o = (S * big - vis) // 2
+    ImageDraw.Draw(m).ellipse((o, o, o + vis, o + vis), fill=255)
+    circle.putalpha(m.resize((S, S), Image.LANCZOS))
+    crop = int(S * (72 / 108))
+    c0 = (S - crop) // 2
+    view = circle.crop((c0, c0, c0 + crop, c0 + crop))
+    view.resize((144, 144), Image.LANCZOS).save(os.path.join(ICON, "launcher-144.png"))
+    # المعاينة = ما يظهر في المشغّل فعلاً (minSdk 26: الأيقونة المتكيّفة دائماً)
+    view.resize((512, 512), Image.LANCZOS).save(os.path.join(ICON, "preview.png"))
+
+    os.makedirs(os.path.join(RES, "mipmap-anydpi-v26"), exist_ok=True)
+    with open(os.path.join(RES, "mipmap-anydpi-v26", "ic_launcher.xml"), "w") as f:
+        f.write(ADAPTIVE_XML)
+    for name, px in DENSITIES.items():
+        d = os.path.join(RES, "mipmap-" + name)
+        os.makedirs(d, exist_ok=True)
+        legacy(fg, bg, px).save(os.path.join(d, "ic_launcher.png"))
+        a = ADAPTIVE[name]
+        fg.resize((a, a), Image.LANCZOS).save(os.path.join(d, "ic_launcher_foreground.png"))
+        bg.resize((a, a), Image.LANCZOS).save(os.path.join(d, "ic_launcher_background.png"))
+        mono.resize((a, a), Image.LANCZOS).save(os.path.join(d, "ic_launcher_monochrome.png"))
+    print("الأيقونة: " + ICON + " و " + RES)
     return 0
 
 
