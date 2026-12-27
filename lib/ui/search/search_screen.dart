@@ -151,7 +151,7 @@ class _SearchScreenState extends State<SearchScreen> {
             child: FilledButton(
               onPressed: switch (phase) {
                 RegistryPhase.ready => _smart.text.trim().isEmpty ? null : _search,
-                RegistryPhase.copying || RegistryPhase.checking => null,
+                RegistryPhase.copying => null,
                 _ => () {
                     Haptics.tick(context);
                     c?.pick();
@@ -164,7 +164,6 @@ class _SearchScreenState extends State<SearchScreen> {
               child: Text(switch (phase) {
                 RegistryPhase.ready => 'ابحث',
                 RegistryPhase.copying => 'يُنسخ الملف إلى التطبيق…',
-                RegistryPhase.checking => 'لحظة…',
                 _ => 'اختر ملف قاعدة السجل',
               }),
             ),
