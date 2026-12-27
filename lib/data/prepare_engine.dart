@@ -70,7 +70,7 @@ class PrepareEngine {
   void run() {
     db.execute('PRAGMA journal_mode=TRUNCATE');
     db.execute('PRAGMA synchronous=NORMAL');
-    db.execute('PRAGMA cache_size=-32000');
+    db.execute('PRAGMA cache_size=-65536');
     db.execute('PRAGMA temp_store=FILE');
     db.execute('PRAGMA mmap_size=0');
     db.createFunction(
@@ -187,10 +187,17 @@ class PrepareEngine {
       return;
     }
 
+    // نسخة 0.3.1 بنت الجدول بمفتاح أساسي مركّب: كل إدراج كان يبحث في فهرس عملاق
+    // فيتباطأ كلما كبر. إن وُجد منها بناء غير مكتمل يُبدأ من جديد بالمخطط السريع.
+    if (db.select("SELECT 1 FROM sqlite_master WHERE name='sqlite_autoindex_ExtendedRelations_1'").isNotEmpty &&
+        db.select("SELECT 1 FROM sqlite_master WHERE name='idx_ext_person'").isEmpty) {
+      db.execute('DROP TABLE ExtendedRelations');
+      db.execute("DELETE FROM _AppPrep WHERE stage LIKE 'ext:%'");
+    }
+    // بلا مفتاح ولا فهارس أثناء البناء: الإدراج إلحاق متتابع في آخر الملف (أسرع بكثير)،
+    // والفهرسان يُبنيان مرة واحدة بالترتيب في النهاية. يوفّر أيضاً مساحة فهرس كامل.
     db.execute('CREATE TABLE IF NOT EXISTS ExtendedRelations ('
-        'person_id INTEGER NOT NULL, relative_id INTEGER NOT NULL, '
-        'relation_type INTEGER NOT NULL, '
-        'PRIMARY KEY (person_id, relative_id, relation_type))');
+        'person_id INTEGER NOT NULL, relative_id INTEGER NOT NULL, relation_type INTEGER NOT NULL)');
 
     // جداول مساعدة دائمة (لا مؤقتة) حتى يثبت rowid بين محاولة وأخرى فيصحّ الاستئناف.
     _tx(() {
@@ -201,6 +208,14 @@ class PrepareEngine {
       for (final t in ['_prep_father', '_prep_mother']) {
         db.execute('CREATE INDEX IF NOT EXISTS ${t}_p ON $t(person)');
         db.execute('CREATE INDEX IF NOT EXISTS ${t}_pa ON $t(parent)');
+      }
+      // جنس كل شخص في جدول صغير مضغوط يبقى في الذاكرة: بدل قراءة صفحة كاملة من
+      // persons (صفوف عريضة متفرّقة في ملف بالغيغابايتات) لكل صف قرابة.
+      if (!_tableExists(db, '_prep_sex')) {
+        db.execute('CREATE TABLE _prep_sex (id INTEGER PRIMARY KEY, s INTEGER NOT NULL) WITHOUT ROWID');
+        db.execute("INSERT OR IGNORE INTO _prep_sex SELECT CI_ID_NUM, "
+            "CASE CI_SEX_CD WHEN 'ذكر' THEN 1 WHEN 'أنثى' THEN 2 ELSE 0 END "
+            'FROM persons WHERE CI_ID_NUM IS NOT NULL');
       }
     });
     _report(PrepStage.extended, 0.04, 'الآباء والأمهات');
@@ -215,7 +230,7 @@ class PrepareEngine {
     for (var i = 0; i < gp.length; i++) {
       final (key, me, up, code) = gp[i];
       _chunked(key, me, PrepStage.extended, 0.04 + 0.04 * i, 0.04,
-          '$ins SELECT me.person, gp.parent, $code FROM $me me '
+          '$ins SELECT DISTINCT me.person, gp.parent, $code FROM $me me '
           'JOIN $up gp ON gp.person = me.parent WHERE me.rowid BETWEEN ? AND ?',
           detail: extLegend[code]!);
     }
@@ -236,12 +251,12 @@ class PrepareEngine {
     _report(PrepStage.extended, 0.24, 'الأعمام والأخوال');
 
     _chunked('ext:105', '_prep_pat_ua', PrepStage.extended, 0.26, 0.08,
-        "$ins SELECT u.person, u.ua, CASE WHEN p.CI_SEX_CD='ذكر' THEN 105 ELSE 106 END "
-        'FROM _prep_pat_ua u JOIN persons p ON p.CI_ID_NUM = u.ua WHERE u.rowid BETWEEN ? AND ?',
+        '$ins SELECT DISTINCT u.person, u.ua, CASE WHEN x.s=1 THEN 105 ELSE 106 END '
+        'FROM _prep_pat_ua u JOIN _prep_sex x ON x.id = u.ua WHERE u.rowid BETWEEN ? AND ?',
         detail: 'الأعمام والعمّات');
     _chunked('ext:107', '_prep_mat_ua', PrepStage.extended, 0.34, 0.08,
-        "$ins SELECT u.person, u.ua, CASE WHEN p.CI_SEX_CD='ذكر' THEN 107 ELSE 108 END "
-        'FROM _prep_mat_ua u JOIN persons p ON p.CI_ID_NUM = u.ua WHERE u.rowid BETWEEN ? AND ?',
+        '$ins SELECT DISTINCT u.person, u.ua, CASE WHEN x.s=1 THEN 107 ELSE 108 END '
+        'FROM _prep_mat_ua u JOIN _prep_sex x ON x.id = u.ua WHERE u.rowid BETWEEN ? AND ?',
         detail: 'الأخوال والخالات');
 
     for (final (key, table, base, start, label) in [
@@ -249,14 +264,11 @@ class PrepareEngine {
       ('ext:121', '_prep_mat_ua', 120, 0.68, 'أبناء الخال والخالة'),
     ]) {
       _chunked(key, table, PrepStage.extended, start, 0.26,
-          '$ins SELECT person, cousin, t FROM ('
-          'SELECT u.person AS person, c.person AS cousin, '
-          "CASE WHEN pu.CI_SEX_CD IN ('ذكر','أنثى') AND pc.CI_SEX_CD IN ('ذكر','أنثى') THEN $base "
-          "+ CASE WHEN pu.CI_SEX_CD='ذكر' THEN 0 ELSE 2 END "
-          "+ CASE WHEN pc.CI_SEX_CD='ذكر' THEN 1 ELSE 2 END END AS t "
+          '$ins SELECT DISTINCT u.person, c.person, '
+          '$base + CASE WHEN xu.s=1 THEN 0 ELSE 2 END + CASE WHEN xc.s=1 THEN 1 ELSE 2 END '
           'FROM $table u JOIN _prep_father c ON c.parent = u.ua '
-          'JOIN persons pu ON pu.CI_ID_NUM = u.ua JOIN persons pc ON pc.CI_ID_NUM = c.person '
-          'WHERE u.rowid BETWEEN ? AND ?) WHERE t IS NOT NULL',
+          'JOIN _prep_sex xu ON xu.id = u.ua JOIN _prep_sex xc ON xc.id = c.person '
+          'WHERE u.rowid BETWEEN ? AND ? AND xu.s > 0 AND xc.s > 0',
           detail: label);
     }
 
@@ -269,7 +281,7 @@ class PrepareEngine {
       st.close();
       db.execute('CREATE INDEX IF NOT EXISTS idx_ext_person ON ExtendedRelations(person_id)');
       db.execute('CREATE INDEX IF NOT EXISTS idx_ext_relative ON ExtendedRelations(relative_id)');
-      for (final t in ['_prep_father', '_prep_mother', '_prep_pat_ua', '_prep_mat_ua']) {
+      for (final t in ['_prep_father', '_prep_mother', '_prep_pat_ua', '_prep_mat_ua', '_prep_sex']) {
         db.execute('DROP TABLE IF EXISTS $t');
       }
       db.execute("DELETE FROM _AppPrep WHERE stage LIKE 'ext:%'");
@@ -314,21 +326,33 @@ class PrepareEngine {
         ? (saved.first['last_id'] as int) + 1
         : lo;
     final st = db.prepare(sql);
+    final step = key.startsWith('ext:') ? chunk * 5 : chunk;
+    final started = DateTime.now();
+    final first = cur;
     try {
       while (cur <= hi) {
-        final end = cur + chunk - 1;
+        final end = cur + step - 1;
         _tx(() {
           st.execute([cur, end]);
           _mark(key, lastId: end);
         });
         cur = end + 1;
         final f = ((cur - lo) / (hi - lo + 1)).clamp(0.0, 1.0);
-        _report(stage, from + span * f, detail);
+        _report(stage, from + span * f, _eta(detail, started, (cur - first) / (hi - first + 1)));
       }
     } finally {
       st.close();
     }
     _mark(key, done: true);
+  }
+
+  /// «أبناء العم — باقي نحو 4 دقائق» بعد أن تمضي ثوانٍ تكفي لتقدير معقول.
+  static String _eta(String detail, DateTime started, double done) {
+    final secs = DateTime.now().difference(started).inMilliseconds / 1000;
+    if (done <= 0.02 || secs < 5) return detail;
+    final left = (secs / done - secs).round();
+    final txt = left < 60 ? 'أقل من دقيقة' : 'نحو ${(left / 60).ceil()} دقيقة';
+    return detail.isEmpty ? 'باقي $txt' : '$detail — باقي $txt';
   }
 
   void _tx(void Function() body) {
