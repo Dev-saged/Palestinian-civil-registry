@@ -50,6 +50,13 @@ def patch_gradle():
         }}
     }}
 
+    // مكتبات .so مضغوطة داخل APK: حجم التنزيل نحو النصف (تُفكّ مرة عند التثبيت).
+    packaging {{
+        jniLibs {{
+            useLegacyPackaging = true
+        }}
+    }}
+
 '''
     text = text.replace("    buildTypes {", signing + "    buildTypes {", 1)
     text = re.sub(
