@@ -107,7 +107,8 @@ class _TreeDiagramState extends State<TreeDiagram> {
     final f = laid.where((l) => l.n.person.id == widget.focusId).firstOrNull ?? laid.last;
     const s = 0.9;
     final dx = _viewport.width / 2 - (f.x + _w / 2) * s;
-    final dy = _viewport.height / 3 - (f.y + f.h / 2) * s;
+    // ابدأ من أعلى الشجرة ما دام الشخص ظاهراً، وإلا ضعه في الثلث العلوي.
+    final dy = (f.y + f.h) * s < _viewport.height - 140 ? 12.0 : _viewport.height / 3 - (f.y + f.h / 2) * s;
     _tc.value = Matrix4.identity()
       ..translateByDouble(dx, dy, 0, 1)
       ..scaleByDouble(s, s, 1, 1);
