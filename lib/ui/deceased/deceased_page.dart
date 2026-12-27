@@ -187,7 +187,7 @@ class _DeceasedPageState extends State<DeceasedPage> {
             children: [
               Expanded(
                 child: DropdownButtonFormField<String>(
-                  icon: RotatedBox(quarterTurns: 1, child: AppIcon(AppIconData.chevron, size: 16, color: context.v.muted)),
+                  icon: RotatedBox(quarterTurns: 3, child: AppIcon(AppIconData.chevron, size: 16, color: context.v.muted)),
                   initialValue: _region,
                   isExpanded: true,
                   decoration: _dec('المحافظة'),
@@ -201,7 +201,7 @@ class _DeceasedPageState extends State<DeceasedPage> {
               const SizedBox(width: 10),
               Expanded(
                 child: DropdownButtonFormField<String>(
-                  icon: RotatedBox(quarterTurns: 1, child: AppIcon(AppIconData.chevron, size: 16, color: context.v.muted)),
+                  icon: RotatedBox(quarterTurns: 3, child: AppIcon(AppIconData.chevron, size: 16, color: context.v.muted)),
                   initialValue: _sex,
                   decoration: _dec('الجنس'),
                   items: const [

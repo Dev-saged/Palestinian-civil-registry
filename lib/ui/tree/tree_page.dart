@@ -213,7 +213,7 @@ class _NodeRow extends StatelessWidget {
                       ],
                     ),
                   ),
-                  Pill(p.deceased ? 'متوفى' : 'حي', color: p.deceased ? v.muted : V35.teal600),
+                  Pill(p.deceased ? 'متوفى' : 'حي', color: p.deceased ? v.muted : context.v.accentText),
                   if (hasKids && n.depth > 0)
                     IconButton(
                       tooltip: open ? 'اطوِ الفرع' : 'افتح الفرع',

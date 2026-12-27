@@ -64,9 +64,6 @@ void main() {
       await t.enterText(find.byType(TextField).first, 'الاحمد');
       await t.testTextInput.receiveAction(TextInputAction.search);
       await settle(t);
-      final texts = t.widgetList<Text>(find.byType(Text)).map((w) => w.data).whereType<String>().take(30).join(' | ');
-      // ignore: avoid_print
-      print('RESULTS-DUMP: $texts');
       await shoot(t, '20-results-$sfx');
     });
 

@@ -260,7 +260,7 @@ class _PersonPageState extends State<PersonPage> {
                           Haptics.confirm(context);
                           setState(() => _noteSaved = true);
                         },
-                  style: TextButton.styleFrom(minimumSize: const Size(120, 48), foregroundColor: V35.teal700),
+                  style: TextButton.styleFrom(minimumSize: const Size(120, 48), foregroundColor: context.v.accentText),
                   child: Text(_noteSaved ? 'محفوظة' : 'احفظ الملاحظة'),
                 ),
               ),

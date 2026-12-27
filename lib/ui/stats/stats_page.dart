@@ -170,7 +170,7 @@ class _StatsPageState extends State<StatsPage> {
           const SizedBox(height: 16),
           TextButton(
             onPressed: () => _load(force: true),
-            style: TextButton.styleFrom(minimumSize: const Size.fromHeight(48), foregroundColor: V35.teal700),
+            style: TextButton.styleFrom(minimumSize: const Size.fromHeight(48), foregroundColor: context.v.accentText),
             child: const Text('أعد الحساب'),
           ),
         ],

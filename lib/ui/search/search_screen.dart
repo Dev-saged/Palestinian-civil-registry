@@ -310,7 +310,7 @@ class _SearchScreenState extends State<SearchScreen> {
             DropdownButtonFormField<String>(
               initialValue: value,
               isExpanded: true,
-              icon: RotatedBox(quarterTurns: 1, child: AppIcon(AppIconData.chevron, size: 16, color: v.muted)),
+              icon: RotatedBox(quarterTurns: 3, child: AppIcon(AppIconData.chevron, size: 16, color: v.muted)),
               decoration: v35Input(context, ''),
               items: [
                 const DropdownMenuItem(value: '', child: Text('الكل')),
@@ -618,7 +618,7 @@ class _RCardState extends State<_RCard> {
                     const SizedBox(height: 2),
                     Row(
                       children: [
-                        Mono(p.id, size: 13, color: V35.teal700),
+                        Mono(p.id, size: 13, color: v.accentText),
                         const SizedBox(width: 4),
                         SizedBox(
                           width: 36,
@@ -653,7 +653,7 @@ class _RCardState extends State<_RCard> {
                     },
                     icon: AppIcon(AppIconData.star, size: 20, color: _fav ? V35.brass : v.muted),
                   ),
-                  Pill(p.deceased ? 'متوفى' : 'حي', color: p.deceased ? v.muted : V35.teal600),
+                  Pill(p.deceased ? 'متوفى' : 'حي', color: p.deceased ? v.muted : v.accentText),
                 ],
               ),
             ],

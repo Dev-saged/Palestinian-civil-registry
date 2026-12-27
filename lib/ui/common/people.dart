@@ -96,7 +96,7 @@ class PersonRow extends StatelessWidget {
                     style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: v.ink)),
                 if (sub.isNotEmpty)
                   Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: v.muted)),
-                Mono(p.id, size: 12.5, color: V35.teal700),
+                Mono(p.id, size: 12.5, color: context.v.accentText),
               ],
             ),
           ),
@@ -104,7 +104,7 @@ class PersonRow extends StatelessWidget {
           if (label != null)
             Pill(label!, color: relColor(label!, p))
           else
-            Pill(p.deceased ? 'متوفى' : 'حي', color: p.deceased ? v.muted : V35.teal600),
+            Pill(p.deceased ? 'متوفى' : 'حي', color: p.deceased ? v.muted : context.v.accentText),
         ],
       ),
     );

@@ -155,7 +155,7 @@ class _BottomNav extends StatelessWidget {
                             AnimatedSlide(
                               offset: i == index ? const Offset(0, -0.08) : Offset.zero,
                               duration: context.motionEnabled ? MotionSpecs.press : Duration.zero,
-                              child: AppIcon(items[i].icon, size: 23, color: i == index ? V35.teal700 : v.muted),
+                              child: AppIcon(items[i].icon, size: 23, color: i == index ? context.v.accentText : v.muted),
                             ),
                             const SizedBox(height: 3),
                             Text(items[i].label,
@@ -164,7 +164,7 @@ class _BottomNav extends StatelessWidget {
                                 style: TextStyle(
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.w600,
-                                  color: i == index ? V35.teal700 : v.muted,
+                                  color: i == index ? context.v.accentText : v.muted,
                                 )),
                           ],
                         ),
@@ -325,7 +325,7 @@ class _DbSection extends StatelessWidget {
             ],
           ),
         );
-    Widget badge(bool ok, String yes, String no) => Pill(ok ? yes : no, color: ok ? V35.teal600 : V35.brassDeep);
+    Widget badge(bool ok, String yes, String no) => Pill(ok ? yes : no, color: ok ? context.v.accentText : V35.brassDeep);
     Widget action(String title, String note, VoidCallback onTap, {bool danger = false}) => InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(10),
