@@ -83,7 +83,7 @@ jobs:
           NAME=$(grep '^version:' pubspec.yaml | sed 's/version:[[:space:]]*//; s/+.*//')
           echo "VERSION_NAME=$NAME" >> "$GITHUB_ENV"
           echo "VERSION_CODE=$CODE" >> "$GITHUB_ENV"
-          flutter build apk --release --build-name="$NAME" --build-number="$CODE" --dart-define=VERSION_CODE="$CODE"
+          flutter build apk --release --target-platform android-arm64 --obfuscate --split-debug-info=build/symbols --build-name="$NAME" --build-number="$CODE" --dart-define=VERSION_CODE="$CODE"
 
       - name: Collect APK
         if: steps.check.outputs.ready == 'true'
