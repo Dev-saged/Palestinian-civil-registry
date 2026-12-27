@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
@@ -48,7 +49,7 @@ class ExportService {
   }
 
   /// الأقسام داخل المجلد.
-  static const cards = 'بطاقات العائلة', tables = 'جداول', deceased = 'المتوفون';
+  static const cards = 'بطاقات العائلة', tables = 'جداول', deceased = 'المتوفون', trees = 'أشجار العائلات';
 
   static Future<Directory> _dir([String sub = tables]) async {
     final d = Directory('${await root()}/$sub');
@@ -64,6 +65,28 @@ class ExportService {
 
   static Future<String> tempPath(String name, [String sub = tables]) async =>
       '${(await _dir(sub)).path}/$name';
+
+  /// يحفظ صورة الشجرة PNG، أو PDF بصفحة على قدّ الصورة.
+  static Future<String> treeFile(Uint8List png, int w, int h, String name, {required bool pdf}) async {
+    final base = '$name-${stamp()}';
+    if (!pdf) {
+      final path = await tempPath('$base.png', trees);
+      await File(path).writeAsBytes(png, flush: true);
+      return path;
+    }
+    final doc = pw.Document(title: name, author: BrandConfig.appName);
+    final img = pw.MemoryImage(png);
+    // صفحة بنسبة الصورة، عرضها 842 نقطة (A4 أفقي) أو أكثر للأشجار العريضة.
+    final pw0 = w >= h ? 842.0 : 595.0;
+    final ph0 = pw0 * h / w;
+    doc.addPage(pw.Page(
+      pageFormat: PdfPageFormat(pw0, ph0, marginAll: 0),
+      build: (_) => pw.Image(img, fit: pw.BoxFit.contain),
+    ));
+    final path = await tempPath('$base.pdf', trees);
+    await File(path).writeAsBytes(await doc.save(), flush: true);
+    return path;
+  }
 
   static Future<void> share(String path, {String? text}) =>
       SharePlus.instance.share(ShareParams(files: [XFile(path)], text: text));

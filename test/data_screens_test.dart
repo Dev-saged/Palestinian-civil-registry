@@ -12,6 +12,7 @@ import 'package:app/ui/person/person_page.dart';
 import 'package:app/ui/quality/quality_page.dart';
 import 'package:app/ui/search/search_screen.dart';
 import 'package:app/ui/stats/stats_page.dart';
+import 'package:app/ui/system_bars.dart';
 import 'package:app/ui/tree/tree_page.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -46,6 +47,7 @@ Widget _app(Widget body, bool dark) => MaterialApp(
       theme: AppTheme.build(Brightness.light),
       darkTheme: AppTheme.build(Brightness.dark),
       themeMode: dark ? ThemeMode.dark : ThemeMode.light,
+      builder: (context, child) => SystemBarsFrame(child: child!),
       home: Scaffold(body: body),
     );
 

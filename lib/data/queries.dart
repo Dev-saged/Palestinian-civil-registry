@@ -5,12 +5,16 @@ import 'registry_repository.dart';
 class Q {
   const Q._();
 
+  /// سقف نتائج البحث في الواجهة: كلها تُجلب مرة واحدة (فالتصفية داخل النتائج تشملها كلها)
+  /// وتُعرض مئة مئة عند النزول.
+  static const searchCap = 3000;
+
   static SearchResult Function(RegistryRepository) smart(String q, {String sex = '', String region = ''}) =>
-      (r) => r.smartSearch(q, sex: sex, region: region);
+      (r) => r.smartSearch(q, sex: sex, region: region, limit: searchCap);
 
   static SearchResult Function(RegistryRepository) fields(Map<String, String> f, bool flex, bool contains) {
     final copy = Map<String, String>.of(f);
-    return (r) => r.fieldSearch(copy, flex: flex, contains: contains);
+    return (r) => r.fieldSearch(copy, flex: flex, contains: contains, limit: searchCap);
   }
 
   static PersonDetail? Function(RegistryRepository) detail(String id) => (r) => r.detail(id);

@@ -37,6 +37,7 @@ class _Destination {
 
 class _AppShellState extends State<AppShell> {
   int _index = 0;
+  final _visited = <int>{0};
   final _registry = RegistryController();
   // مدير تحديث واحد للشريط والإعدادات: الفحص عند الفتح، ويدوياً من الإعدادات.
   final _update = UpdateManager();
@@ -65,7 +66,7 @@ class _AppShellState extends State<AppShell> {
 
   Widget _page(int i) => switch (i) {
         0 => SearchScreen(key: const ValueKey('search'), controller: _registry),
-        1 => FavoritesPage(key: const ValueKey('favorites'), controller: _registry),
+        1 => FavoritesPage(key: const ValueKey('favorites'), controller: _registry, active: _index == 1),
         2 => KinshipPage(key: const ValueKey('kinship'), controller: _registry),
         3 => StatsPage(key: const ValueKey('stats'), controller: _registry),
         _ => QualityPage(key: const ValueKey('quality'), controller: _registry),
@@ -85,14 +86,19 @@ class _AppShellState extends State<AppShell> {
         children: [
           if (_index == 0) Masthead(onSettings: _settings),
           UpdateBanner(manager: _update),
+          // التبويبات التي فُتحت تبقى حيّة: نتائج البحث وحالة كل صفحة لا تضيع عند التنقل.
           Expanded(
-            child: AnimatedSwitcher(
-              duration: context.motionEnabled ? MotionSpecs.swap : Duration.zero,
-              child: ListenableBuilder(
-                key: ValueKey(_index),
-                listenable: _registry,
-                builder: (context, _) => _page(_index),
-              ),
+            child: IndexedStack(
+              index: _index,
+              children: [
+                for (var i = 0; i < _destinations.length; i++)
+                  _visited.contains(i)
+                      ? TickerMode(
+                          enabled: i == _index,
+                          child: ListenableBuilder(listenable: _registry, builder: (context, _) => _page(i)),
+                        )
+                      : const SizedBox.shrink(),
+              ],
             ),
           ),
         ],
@@ -102,7 +108,10 @@ class _AppShellState extends State<AppShell> {
         items: _destinations,
         onTap: (i) {
           Haptics.tick(context);
-          setState(() => _index = i);
+          setState(() {
+            _index = i;
+            _visited.add(i);
+          });
         },
       ),
     );

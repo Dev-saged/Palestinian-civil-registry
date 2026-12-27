@@ -73,6 +73,10 @@ class V35 extends ThemeExtension<V35> {
   });
 
   // ثابتة في الوضعين كما في الأصل.
+  // حزام شريط الحالة: أغمق من الرأس ليظهر الحدّ.
+  static const statusBand = Color(0xFF062321);
+  // رأس بطاقة المتوفى في مخطط الشجرة.
+  static const deadHead = Color(0xFF66706D);
   static const teal900 = Color(0xFF0B3634);
   static const teal800 = Color(0xFF0E4B47);
   static const teal700 = Color(0xFF12615B);

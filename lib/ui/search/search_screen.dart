@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -31,7 +33,39 @@ class SearchScreen extends StatefulWidget {
 
 enum _Filter { all, male, female, alive, dead }
 
-enum _Sort { none, name, oldest, youngest }
+enum _Sort { none, name, family, oldest, youngest, id }
+
+/// الحقول التي تظهر تحت الاسم في بطاقة النتيجة (أداة «الأعمدة» في الأصل).
+enum CardField {
+  birth('تاريخ الميلاد'),
+  age('العمر'),
+  region('المحافظة'),
+  city('البلدة'),
+  mother('اسم الأم'),
+  sex('الجنس'),
+  birthPlace('مكان الميلاد'),
+  street('الشارع'),
+  house('رقم المنزل'),
+  personal('الحالة الاجتماعية');
+
+  const CardField(this.label);
+  final String label;
+
+  static const defaults = {CardField.birth, CardField.age, CardField.region};
+
+  String of(Person p) => switch (this) {
+        birth => p.birth,
+        age => p.age == null ? '' : '${p.age} سنة',
+        region => p.region,
+        city => p.city,
+        mother => p.mother.isEmpty ? '' : 'الأم: ${p.mother}',
+        sex => p.sex,
+        birthPlace => p.birthPlace,
+        street => p.street,
+        house => p.house.isEmpty ? '' : 'منزل ${p.house}',
+        personal => p.personal,
+      };
+}
 
 class _SearchScreenState extends State<SearchScreen> {
   final _smart = TextEditingController();
@@ -44,6 +78,23 @@ class _SearchScreenState extends State<SearchScreen> {
   bool _busy = false;
   _Filter _filter = _Filter.all;
   _Sort _sort = _Sort.none;
+  late Set<CardField> _cols = _loadCols();
+
+  Set<CardField> _loadCols() {
+    final raw = _c?.store.setting('cols');
+    if (raw == null || raw.isEmpty) return CardField.defaults;
+    final names = raw.split(',');
+    final got = {for (final f in CardField.values) if (names.contains(f.name)) f};
+    return got.isEmpty ? CardField.defaults : got;
+  }
+
+  void _toggleCol(CardField f) {
+    setState(() {
+      _cols = {..._cols};
+      _cols.contains(f) ? _cols.remove(f) : _cols.add(f);
+    });
+    _c?.store.setSetting('cols', _cols.map((e) => e.name).join(','));
+  }
   List<String> _terms = const [];
   final _f = {
     for (final k in ['ssn', 'first', 'father', 'grand', 'family', 'mother', 'birth']) k: TextEditingController(),
@@ -52,6 +103,10 @@ class _SearchScreenState extends State<SearchScreen> {
   String _region = '';
   String _status = '';
   int? _ms;
+  // النتائج كلها في الذاكرة، والظاهر منها يكبر مئة مئة عند النزول.
+  static const _page = 100;
+  int _visible = _page;
+  final _scroll = ScrollController();
   List<String> _regions = const [];
 
   RegistryController? get _c => widget.controller;
@@ -61,6 +116,7 @@ class _SearchScreenState extends State<SearchScreen> {
   void dispose() {
     _smart.dispose();
     _within.dispose();
+    _scroll.dispose();
     for (final c in _f.values) {
       c.dispose();
     }
@@ -89,6 +145,7 @@ class _SearchScreenState extends State<SearchScreen> {
       if (!mounted) return;
       setState(() {
         _ms = sw.elapsedMilliseconds;
+        _visible = _page;
         _result = r;
         _searchError = r.error;
         _terms = terms;
@@ -190,6 +247,10 @@ class _SearchScreenState extends State<SearchScreen> {
     switch (_sort) {
       case _Sort.name:
         out.sort((a, b) => a.fullName.compareTo(b.fullName));
+      case _Sort.family:
+        out.sort((a, b) => '${a.family} ${a.fullName}'.compareTo('${b.family} ${b.fullName}'));
+      case _Sort.id:
+        out.sort((a, b) => a.id.compareTo(b.id));
       case _Sort.oldest:
         out.sort((a, b) => y(a).compareTo(y(b)));
       case _Sort.youngest:
@@ -225,9 +286,9 @@ class _SearchScreenState extends State<SearchScreen> {
     final recent = _hasDb ? c!.store.recent() : const <RecentSearch>[];
     var i = 0;
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(14, 16, 14, 28),
-      children: [
+    final shown = _result == null ? const <Person>[] : _shown;
+    final count = math.min(_visible, shown.length);
+    final head = <Widget>[
         StaggeredEntrance(
           index: i++,
           child: V35Card(
@@ -313,11 +374,64 @@ class _SearchScreenState extends State<SearchScreen> {
         else if (_result == null)
           StaggeredEntrance(index: i++, child: _StartCard(count: c!.personCount))
         else
-          ..._results(context),
-        const SizedBox(height: 20),
-        const _Footer(),
-      ],
+          ..._results(context, shown),
+    ];
+    return RefreshIndicator(
+      // السحب للأسفل من أعلى الشاشة يمسح البحث والنتائج.
+      onRefresh: _clear,
+      color: V35.teal800,
+      backgroundColor: v.card,
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (n) {
+          if (n.metrics.extentAfter < 900 && _visible < shown.length) {
+            setState(() => _visible += _page);
+          }
+          return false;
+        },
+        child: CustomScrollView(
+          controller: _scroll,
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(14, 16, 14, 0),
+              sliver: SliverList.list(children: head),
+            ),
+            if (count > 0)
+              SliverPadding(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                sliver: SliverList.builder(
+                  itemCount: count,
+                  itemBuilder: (context, k) => k < 12
+                      ? StaggeredEntrance(index: k, child: _RCard(p: shown[k], controller: _c!, terms: _terms, cols: _cols))
+                      : _RCard(p: shown[k], controller: _c!, terms: _terms, cols: _cols),
+                ),
+              ),
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(14, 4, 14, 28),
+              sliver: SliverList.list(children: [
+                if (shown.isNotEmpty) _ShownCount(shown: count, total: shown.length, more: _result!.more),
+                const SizedBox(height: 20),
+                const _Footer(),
+              ]),
+            ),
+          ],
+        ),
+      ),
     );
+  }
+
+  /// يمسح البحث: الحقل، النتائج، التصفية، والبحث داخل النتائج.
+  Future<void> _clear() async {
+    Haptics.tick(context);
+    _smart.clear();
+    _within.clear();
+    setState(() {
+      _result = null;
+      _searchError = null;
+      _filter = _Filter.all;
+      _visible = _page;
+      _ms = null;
+    });
   }
 
   Widget _advancedPanel(BuildContext context) {
@@ -433,11 +547,10 @@ class _SearchScreenState extends State<SearchScreen> {
     );
   }
 
-  List<Widget> _results(BuildContext context) {
+  List<Widget> _results(BuildContext context, List<Person> shown) {
     final v = context.v;
     final r = _result!;
     final all = r.people;
-    final shown = _shown;
     int n(bool Function(Person) t) => all.where(t).length;
     if (all.isEmpty) {
       return [
@@ -467,7 +580,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 const Text('النتائج:',
                     style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600)),
                 const SizedBox(width: 6),
-                Mono(r.more ? '+${all.length}' : '${all.length}',
+                Mono(r.more ? '+${fmtNum(all.length)}' : fmtNum(all.length),
                     size: 15, color: V35.brassLight, weight: FontWeight.w600),
                 if (_ms != null) ...[
                   const SizedBox(width: 10),
@@ -481,13 +594,29 @@ class _SearchScreenState extends State<SearchScreen> {
           PopupMenuButton<_Sort>(
             tooltip: 'الترتيب',
             onSelected: (s) => setState(() => _sort = s),
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: _Sort.none, child: Text('ترتيب المطابقة')),
-              PopupMenuItem(value: _Sort.name, child: Text('أبجدياً بالاسم')),
-              PopupMenuItem(value: _Sort.oldest, child: Text('الأكبر سناً أولاً')),
-              PopupMenuItem(value: _Sort.youngest, child: Text('الأصغر سناً أولاً')),
+            itemBuilder: (_) => [
+              for (final (s, t) in const [
+                (_Sort.none, 'الصلة (الافتراضي)'),
+                (_Sort.name, 'الاسم الأول (أ ← ي)'),
+                (_Sort.family, 'العائلة (أ ← ي)'),
+                (_Sort.oldest, 'الميلاد: الأقدم أولاً'),
+                (_Sort.youngest, 'الميلاد: الأحدث أولاً'),
+                (_Sort.id, 'رقم الهوية'),
+              ])
+                CheckedPopupMenuItem(value: s, checked: _sort == s, child: Text(t)),
             ],
             child: const IgnorePointer(child: ToolButton(onTap: null, icon: AppIconData.sort)),
+          ),
+          const SizedBox(width: 8),
+          PopupMenuButton<CardField>(
+            tooltip: 'الحقول الظاهرة في البطاقة',
+            onSelected: _toggleCol,
+            itemBuilder: (_) => [
+              const PopupMenuItem(enabled: false, child: Text('الحقول الظاهرة في البطاقة')),
+              for (final f in CardField.values)
+                CheckedPopupMenuItem(value: f, checked: _cols.contains(f), child: Text(f.label)),
+            ],
+            child: const IgnorePointer(child: ToolButton(onTap: null, icon: AppIconData.columns)),
           ),
           const SizedBox(width: 8),
           ToolButton(onTap: _export, label: 'تصدير', icon: AppIconData.download, primary: true),
@@ -495,12 +624,15 @@ class _SearchScreenState extends State<SearchScreen> {
       ),
       if (r.more) ...[
         const SizedBox(height: 8),
-        Text('عُرض أول ${all.length} — أضف اسم الأب أو العائلة للتضييق', style: TextStyle(fontSize: 12.5, color: v.muted)),
+        Text('أكثر من ${fmtNum(all.length)} نتيجة — أضف اسم الأب أو العائلة أو المحافظة للتضييق',
+            style: TextStyle(fontSize: 12.5, color: v.muted)),
       ],
       if (r.reading.isNotEmpty) ...[
         const SizedBox(height: 6),
         Text(r.reading, style: TextStyle(fontSize: 12, color: V35.brassDeep)),
       ],
+      const SizedBox(height: 4),
+      Text('النتائج تبقى حتى تسحب الشاشة للأسفل من أعلاها لمسحها.', style: TextStyle(fontSize: 11.5, color: v.muted)),
       const SizedBox(height: 12),
       SingleChildScrollView(
         scrollDirection: Axis.horizontal,
@@ -513,7 +645,14 @@ class _SearchScreenState extends State<SearchScreen> {
               (_Filter.alive, 'أحياء', n((p) => !p.deceased)),
               (_Filter.dead, 'متوفون', n((p) => p.deceased)),
             ]) ...[
-              QChip(label: label, count: count, on: _filter == f, onTap: () => setState(() => _filter = f)),
+              QChip(
+                  label: label,
+                  count: count,
+                  on: _filter == f,
+                  onTap: () => setState(() {
+                        _filter = f;
+                        _visible = _page;
+                      })),
               const SizedBox(width: 8),
             ],
           ],
@@ -522,8 +661,8 @@ class _SearchScreenState extends State<SearchScreen> {
       const SizedBox(height: 10),
       TextField(
         controller: _within,
-        onChanged: (_) => setState(() {}),
-        decoration: v35Input(context, 'بحث داخل النتائج الظاهرة (اسم أو عائلة)…').copyWith(
+        onChanged: (_) => setState(() => _visible = _page),
+        decoration: v35Input(context, 'ابحث داخل كل النتائج (اسم، عائلة، أو رقم)…').copyWith(
           fillColor: v.card,
           prefixIcon: Padding(
             padding: const EdgeInsetsDirectional.only(start: 12, end: 6),
@@ -533,8 +672,6 @@ class _SearchScreenState extends State<SearchScreen> {
         ),
       ),
       const SizedBox(height: 12),
-      for (final (k, p) in shown.indexed)
-        StaggeredEntrance(index: k, child: _RCard(p: p, controller: _c!, terms: _terms)),
       if (shown.isEmpty) Text('لا شيء يطابق التصفية.', style: TextStyle(fontSize: 13, color: v.muted)),
     ];
   }
@@ -618,10 +755,11 @@ class _SmartInput extends StatelessWidget {
 
 /// بطاقة نتيجة (`.rcard`).
 class _RCard extends StatefulWidget {
-  const _RCard({required this.p, required this.controller, required this.terms});
+  const _RCard({required this.p, required this.controller, required this.terms, this.cols = CardField.defaults});
   final Person p;
   final RegistryController controller;
   final List<String> terms;
+  final Set<CardField> cols;
 
   @override
   State<_RCard> createState() => _RCardState();
@@ -634,7 +772,9 @@ class _RCardState extends State<_RCard> {
   Widget build(BuildContext context) {
     final v = context.v;
     final p = widget.p;
-    final sub = [p.birth, p.region.isNotEmpty ? p.region : p.city].where((x) => x.isNotEmpty).join(' · ');
+    final sub = [for (final f in CardField.values) if (widget.cols.contains(f)) f.of(p)]
+        .where((x) => x.isNotEmpty && x != '-')
+        .join(' · ');
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: PressScale(
@@ -956,6 +1096,48 @@ class _RecentRow extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// «عُرض 200 من 3,000» تحت القائمة؛ يزيد وحده عند النزول.
+class _ShownCount extends StatelessWidget {
+  const _ShownCount({required this.shown, required this.total, required this.more});
+  final int shown, total;
+  final bool more;
+
+  @override
+  Widget build(BuildContext context) {
+    final v = context.v;
+    final done = shown >= total;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Column(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: total == 0 ? 0 : shown / total,
+              minHeight: 4,
+              backgroundColor: v.line,
+              color: V35.brass,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text.rich(
+            TextSpan(children: [
+              const TextSpan(text: 'عُرض '),
+              TextSpan(text: '\u2066${fmtNum(shown)}\u2069', style: TextStyle(fontFamily: AppTheme.mono, color: v.accentText)),
+              const TextSpan(text: ' من '),
+              TextSpan(
+                  text: '\u2066${more ? '+' : ''}${fmtNum(total)}\u2069',
+                  style: TextStyle(fontFamily: AppTheme.mono, color: v.accentText)),
+              TextSpan(text: done ? '' : ' — انزل لعرض المزيد'),
+            ]),
+            style: TextStyle(fontSize: 12.5, color: v.muted),
+          ),
+        ],
+      ),
     );
   }
 }

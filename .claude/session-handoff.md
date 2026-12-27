@@ -1,6 +1,12 @@
 # session-handoff — 2026-12-27 (v0.3.1: التحويل الكامل لـ app.py)
 
-## v0.7.0 (الأحدث)
+## v0.8.0 (الأحدث)
+- حدود النظام: `lib/ui/system_bars.dart` (`SystemBarsFrame` في `MaterialApp.builder`)، والقاعدة عامة لكل المستودعات (sajed-brain/features/system-bars.md + CHARTER + كتلة CLAUDE.md نُشرت لـ55 مستودعاً بـ`brain-rules-sync.yml`). اللقطات تحاكي الأشرطة (`FakeViewPadding` في `test/shot_helpers.dart`).
+- النتائج: `Q.searchCap = 3000`، تُعرض 100 ثم تزيد عند النزول (`_visible`، CustomScrollView + SliverList.builder)، والتصفية والبحث داخل النتائج على الكل. `smartSearch` يتوقف بعد تفسير أعطى أكثر من 100 (لا يجرّ بقية التفسيرات).
+- التبويبات المزورة تبقى حيّة (IndexedStack + `_visited`)، والمفضلة تُعاد قراءتها عند العودة (`active`). سحب الشاشة يمسح البحث (`_clear`).
+- «الحقول الظاهرة» (`CardField`، إعداد `cols`) وترتيب الأصل (الصلة، الاسم، العائلة، الميلاد، الهوية). تصدير المخطط PNG/PDF (`ExportService.treeFile`، مجلد «أشجار العائلات»).
+
+## v0.7.0
 - التحديث: مدير واحد في AppShell (`_update`) يمرّ للشريط و`SettingsPage(update:)`. `checkNow()` + `CheckResult` + `doneBytes/totalBytes`. الواجهة كلها في `lib/update/update_banner.dart`: `UpdateBanner`، `showUpdateSheet`/`UpdateSheet`، `UpdateSettingsCard`، `GoldBar`. `currentVersionName` عبر `--dart-define=VERSION_NAME`.
 - النشر للجميع: المستودع عام، و`releases/latest/download/version.json` يعمل دون تسجيل دخول (تحقّقت).
 - الشجرة: `lib/ui/tree/tree_diagram.dart` (مخطط بتخطيط مرتب، InteractiveViewer، طيّ، دليل ألوان)؛ «قائمة» باقية.

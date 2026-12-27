@@ -141,6 +141,7 @@ class _TreePageState extends State<TreePage> {
                     open: _open,
                     onToggle: (id) => setState(() => _open.contains(id) ? _open.remove(id) : _open.add(id)),
                     onOpen: (id) => openPerson(context, widget.controller, id),
+                    title: 'شجرة عائلة ${t.root.person.family}',
                   );
                 }
                 final rows = _visible(t.root);
