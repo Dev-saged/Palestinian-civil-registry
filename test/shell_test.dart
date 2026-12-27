@@ -47,6 +47,8 @@ void main() {
     await tester.tap(find.byTooltip('الإعدادات'));
     await tester.pumpAndSettle();
     expect(find.byType(SettingsPage), findsOneWidget);
+    await tester.scrollUntilVisible(find.textContaining('تصميم وتطوير'), 300,
+        scrollable: find.descendant(of: find.byType(SettingsPage), matching: find.byType(Scrollable)).first);
     expect(find.textContaining('تصميم وتطوير'), findsOneWidget);
   });
 
