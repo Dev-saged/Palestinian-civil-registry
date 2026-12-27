@@ -28,7 +28,7 @@ class ImportPanel extends StatelessWidget {
         Text(
           failed
               ? 'ما أُنجز محفوظ، والاستئناف يبدأ من آخر دفعة مكتملة.'
-              : 'يعمل في الخلفية. إن أُغلق التطبيق يُستأنف من حيث توقف عند فتحه.',
+              : 'يستمر في الخلفية حتى ينتهي، ولو خرجت من التطبيق أو أطفأت الشاشة. التقدّم ظاهر في الإشعار.',
           style: t.textTheme.bodySmall,
         ),
         const SizedBox(height: 20),

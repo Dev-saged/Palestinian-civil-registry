@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:sqlite3/sqlite3.dart';
@@ -10,6 +11,7 @@ import '../config/brand_config.dart';
 import 'app_store.dart';
 import 'db_worker.dart';
 import 'prep_runner.dart';
+import 'prep_task.dart';
 import 'prepare_engine.dart';
 import 'registry_repository.dart';
 
@@ -54,13 +56,68 @@ class RegistryController extends ChangeNotifier {
       try {
         store = AppStore.open('${support.path}/app_data.db');
       } catch (_) {}
+      try {
+        FlutterForegroundTask.addTaskDataCallback(_onTask);
+      } catch (_) {}
+      // التجهيز يعمل في خدمة الخلفية: نتابعه فقط.
+      if (await _serviceRunning()) return _set(RegistryPhase.preparing);
+      final lastError = await _takeSavedError();
       final f = File(_dbPath!);
-      if (!f.existsSync()) return _set(RegistryPhase.empty);
+      if (!f.existsSync()) {
+        if (lastError != null) {
+          error = lastError;
+          return _set(RegistryPhase.failed);
+        }
+        return _set(RegistryPhase.empty);
+      }
       if (_isReady(f.path)) return await _open();
+      if (lastError != null) {
+        error = lastError;
+        return _set(RegistryPhase.failed);
+      }
       // تحضير سابق انقطع: يُستأنف وحده من آخر دفعة مكتملة.
       _start(const []);
     } catch (_) {
       _set(RegistryPhase.empty);
+    }
+  }
+
+  static Future<bool> _serviceRunning() async {
+    try {
+      return await PrepService.running;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<String?> _takeSavedError() async {
+    try {
+      final e = await FlutterForegroundTask.getData<String>(key: 'prep_error');
+      if (e != null) await FlutterForegroundTask.removeData(key: 'prep_error');
+      return e;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// رسائل خدمة التجهيز.
+  void _onTask(Object data) {
+    if (data is! Map) return;
+    if (data['s'] != null) {
+      phase = RegistryPhase.preparing;
+      step = data['s'] as int;
+      fraction = (data['f'] as num).toDouble();
+      detail = data['d'] as String;
+      notifyListeners();
+    } else if (data['done'] == true) {
+      _open().catchError((Object err) {
+        error = 'اكتمل التحضير لكن تعذّر فتح القاعدة: $err';
+        _set(RegistryPhase.failed);
+      });
+    } else if (data['err'] != null) {
+      error = data['err'] as String;
+      _takeSavedError();
+      _set(RegistryPhase.failed);
     }
   }
 
@@ -131,15 +188,24 @@ class RegistryController extends ChangeNotifier {
     }
   }
 
-  void _start(List<String> inputs) {
+  Future<void> _start(List<String> inputs) async {
     error = null;
     step = 0;
     fraction = 0;
     detail = '';
     _set(RegistryPhase.preparing);
+    final job = PrepJob(inputs: inputs, dbPath: _dbPath!, tempDir: _tempDir!);
+    try {
+      await PrepService.start(job);
+    } catch (_) {
+      _runLocal(job);
+    }
+  }
+
+  /// بديل داخل التطبيق إن لم تتوفر خدمة الخلفية.
+  void _runLocal(PrepJob job) {
     _sub?.cancel();
-    _sub = runPreparation(PrepJob(inputs: inputs, dbPath: _dbPath!, tempDir: _tempDir!))
-        .listen((e) {
+    _sub = runPreparation(job).listen((e) {
       switch (e) {
         case PrepStep():
           step = e.step;
@@ -166,6 +232,9 @@ class RegistryController extends ChangeNotifier {
   @override
   void dispose() {
     _sub?.cancel();
+    try {
+      FlutterForegroundTask.removeTaskDataCallback(_onTask);
+    } catch (_) {}
     worker?.dispose();
     store.close();
     super.dispose();

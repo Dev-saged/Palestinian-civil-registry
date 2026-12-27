@@ -88,9 +88,13 @@ class _DeceasedPageState extends State<DeceasedPage> {
   Future<void> _export(int max) async {
     setState(() => _exporting = true);
     try {
-      final path = await ExportService.tempPath('المتوفون-${ExportService.stamp()}.csv');
+      final path = await ExportService.tempPath('المتوفون-${ExportService.stamp()}.csv', ExportService.deceased);
       final n = await widget.controller.run(Q.deceasedCsv(_filter, path, max));
-      if (mounted) Haptics.confirm(context);
+      if (mounted) {
+        Haptics.confirm(context);
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('$n سجلاً — حُفظ في ${ExportService.folderName} / ${ExportService.deceased}')));
+      }
       await ExportService.share(path, text: '$n سجلاً');
     } catch (e) {
       if (mounted) {
@@ -104,7 +108,7 @@ class _DeceasedPageState extends State<DeceasedPage> {
   Future<void> _exportShown() async {
     setState(() => _exporting = true);
     try {
-      await ExportService.share(await ExportService.peopleCsv(_people, 'المتوفون-المعروض'));
+      await ExportService.share(await ExportService.peopleCsv(_people, 'المتوفون-المعروض', ExportService.deceased));
     } finally {
       if (mounted) setState(() => _exporting = false);
     }

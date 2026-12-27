@@ -14,8 +14,44 @@ import 'registry_repository.dart';
 class ExportService {
   const ExportService._();
 
-  static Future<Directory> _dir() async {
-    final d = Directory('${(await getTemporaryDirectory()).path}/exports');
+  static const folderName = 'السجل المدني';
+  static String? _root;
+
+  /// مجلد التطبيق على الهاتف: «المستندات/السجل المدني» يراه أي مدير ملفات. إن منع
+  /// النظام الكتابة فيه (أندرويد 10 وما قبله بلا إذن) يُستعمل مجلد التطبيق الخاص.
+  static Future<String> root() async {
+    if (_root != null) return _root!;
+    final candidates = <String>[
+      '/storage/emulated/0/Documents/$folderName',
+      if (await _safe(getExternalStorageDirectory) case final d?) '${d.path}/$folderName',
+      '${(await getApplicationDocumentsDirectory()).path}/$folderName',
+    ];
+    for (final c in candidates) {
+      try {
+        final d = Directory(c);
+        await d.create(recursive: true);
+        final probe = File('$c/.probe');
+        await probe.writeAsString('ok');
+        await probe.delete();
+        return _root = c;
+      } catch (_) {}
+    }
+    return _root = (await getTemporaryDirectory()).path;
+  }
+
+  static Future<Directory?> _safe(Future<Directory?> Function() f) async {
+    try {
+      return await f();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// الأقسام داخل المجلد.
+  static const cards = 'بطاقات العائلة', tables = 'جداول', deceased = 'المتوفون';
+
+  static Future<Directory> _dir([String sub = tables]) async {
+    final d = Directory('${await root()}/$sub');
     await d.create(recursive: true);
     return d;
   }
@@ -26,7 +62,8 @@ class ExportService {
     return '${n.year}${two(n.month)}${two(n.day)}-${two(n.hour)}${two(n.minute)}';
   }
 
-  static Future<String> tempPath(String name) async => '${(await _dir()).path}/$name';
+  static Future<String> tempPath(String name, [String sub = tables]) async =>
+      '${(await _dir(sub)).path}/$name';
 
   static Future<void> share(String path, {String? text}) =>
       SharePlus.instance.share(ShareParams(files: [XFile(path)], text: text));
@@ -34,12 +71,12 @@ class ExportService {
   static Future<void> shareText(String text) => SharePlus.instance.share(ShareParams(text: text));
 
   /// جدول أشخاص إلى CSV.
-  static Future<String> peopleCsv(List<Person> people, String name) async {
+  static Future<String> peopleCsv(List<Person> people, String name, [String sub = tables]) async {
     final b = StringBuffer('\uFEFF${RegistryRepository.csvHeader.join(',')}\r\n');
     for (final p in people) {
       b.write('${RegistryRepository.csvRow(p)}\r\n');
     }
-    final path = await tempPath('$name-${stamp()}.csv');
+    final path = await tempPath('$name-${stamp()}.csv', sub);
     await File(path).writeAsString(b.toString());
     return path;
   }
@@ -145,7 +182,7 @@ class ExportService {
         table('الوالدان', d.of(RelGroup.parents)),
       ],
     ));
-    final path = await tempPath('بطاقة-عائلة-${p.id}.pdf');
+    final path = await tempPath('بطاقة-عائلة-${p.id}-${stamp()}.pdf', cards);
     await File(path).writeAsBytes(await doc.save());
     return path;
   }

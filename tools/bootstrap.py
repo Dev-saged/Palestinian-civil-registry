@@ -69,9 +69,18 @@ def patch_gradle():
 def patch_manifest(label):
     path = os.path.join(ROOT, "android", "app", "src", "main", "AndroidManifest.xml")
     text = open(path, encoding="utf-8").read()
-    for perm in ("INTERNET", "REQUEST_INSTALL_PACKAGES", "UPDATE_PACKAGES_WITHOUT_USER_ACTION"):
+    for perm in ("INTERNET", "REQUEST_INSTALL_PACKAGES", "UPDATE_PACKAGES_WITHOUT_USER_ACTION",
+                 "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_DATA_SYNC", "POST_NOTIFICATIONS", "WAKE_LOCK"):
         if f'android.permission.{perm}"' not in text:
             text = text.replace("<application", f'<uses-permission android:name="android.permission.{perm}"/>\n    <application', 1)
+    # مجلد التطبيق في «المستندات»: أندرويد 10 وما قبله يحتاج إذن الكتابة.
+    if 'WRITE_EXTERNAL_STORAGE' not in text:
+        text = text.replace("<application", '<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29"/>\n    <application', 1)
+    if "requestLegacyExternalStorage" not in text:
+        text = text.replace("<application", '<application android:requestLegacyExternalStorage="true"', 1)
+    # خدمة التجهيز في الخلفية (flutter_foreground_task)، نوع dataSync لأندرويد 14+.
+    if "flutter_foreground_task.service.ForegroundService" not in text:
+        text = text.replace("</application>", '    <service android:name="com.pravera.flutter_foreground_task.service.ForegroundService" android:foregroundServiceType="dataSync" android:exported="false"/>\n    </application>', 1)
     if ".UpdateInstallReceiver" not in text:
         text = text.replace("</application>", '    <receiver android:name=".UpdateInstallReceiver" android:exported="false"/>\n    </application>', 1)
     text = re.sub(r'android:label="[^"]*"', f'android:label="{label}"', text, count=1)

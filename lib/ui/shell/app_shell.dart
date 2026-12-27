@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../config/app_theme.dart';
 import '../../config/brand_config.dart';
+import '../../data/export_service.dart';
 import '../../data/registry_controller.dart';
 import '../../update/update_banner.dart';
 import '../icons/app_icons.dart';
@@ -207,6 +208,22 @@ class _DbSection extends StatelessWidget {
             Navigator.of(context).pop();
             c.pick();
           }),
+          FutureBuilder<String>(
+            future: ExportService.root(),
+            builder: (context, snap) => ListTile(
+              contentPadding: EdgeInsets.zero,
+              minTileHeight: 56,
+              title: Text('مجلد التطبيق', style: t.textTheme.bodyLarge),
+              subtitle: Text(
+                snap.data == null
+                    ? '…'
+                    : 'كل ما تصدّره يُحفظ هنا:\n${snap.data!.replaceFirst('/storage/emulated/0/', '')}',
+                style: t.textTheme.bodySmall,
+                textDirection: TextDirection.ltr,
+                textAlign: TextAlign.right,
+              ),
+            ),
+          ),
           action('مسح سجل البحث', 'آخر ما بحثت عنه في شاشة البحث', () {
             c.store.clearLog();
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('مُسح سجل البحث')));

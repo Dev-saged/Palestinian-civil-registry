@@ -50,6 +50,7 @@ class _PersonPageState extends State<PersonPage> {
               [d.person, ...d.of(RelGroup.spouses).map((r) => r.person), ...d.of(RelGroup.children).map((r) => r.person)],
               'عائلة-${d.person.id}');
       if (mounted) Haptics.confirm(context);
+      _toast('حُفظ في ${path.split('/').reversed.take(3).toList().reversed.join(' / ')}');
       await ExportService.share(path);
     } catch (e) {
       _toast('تعذّر التصدير: $e');
