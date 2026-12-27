@@ -7,11 +7,13 @@ import '../../data/registry_repository.dart';
 import '../../data/serial.dart';
 import '../common/people.dart';
 import '../deceased/deceased_page.dart';
-import '../motion/animated_number.dart';
+import '../icons/app_icons.dart';
+import '../motion/press_scale.dart';
 import '../motion/staggered.dart';
+import '../v35/kit.dart';
 
-/// الإحصاءات (`_build_stats` + المتقدمة): تُحسب مرة في الخلفية وتُحفظ، فلا تُعاد
-/// إلا إن تغيّرت القاعدة أو طلبت التحديث.
+/// «لوحة الإحصائيات» كما في v3.5: مؤشّرا المواطنين والعلاقات، ثم بطاقات التوزيع
+/// بأشرطة نحاسية وزيتية. تُحسب مرة في الخلفية وتُحفظ.
 class StatsPage extends StatefulWidget {
   const StatsPage({super.key, required this.controller});
 
@@ -58,16 +60,20 @@ class _StatsPageState extends State<StatsPage> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context);
+  Widget build(BuildContext context) => Column(
+        children: [
+          const SectionHead(title: 'لوحة الإحصائيات', sub: 'تحليل بيانات السجل المدني'),
+          Expanded(child: _body(context)),
+        ],
+      );
+
+  Widget _body(BuildContext context) {
+    final v = context.v;
     final c = widget.controller;
     if (!c.hasDatabase) {
-      return const EmptyState(
-        title: 'الإحصاءات',
-        hint: 'التوزيع حسب الجنس والمحافظة والأعمار، وأكبر العائلات. اختر ملف القاعدة أولاً من شاشة البحث.',
-      );
+      return const EmptyState(title: 'لا قاعدة بعد', hint: 'اختر ملف القاعدة أولاً من شاشة البحث.');
     }
-    if (_busy) return const WorkingLine('يحسب الإحصاءات على كل السجلات — دقيقة أو أكثر، مرة واحدة فقط.');
+    if (_busy) return const WorkingLine('يحسب الإحصاءات على كل السجلات — مرة واحدة فقط ثم تُحفظ.');
     if (_err != null) {
       return EmptyState(title: 'تعذّر الحساب', hint: _err!, action: 'أعد المحاولة', onAction: () => _load(force: true));
     }
@@ -75,101 +81,99 @@ class _StatsPageState extends State<StatsPage> {
     if (s == null) return const SizedBox.shrink();
     final dead = s.dead.where((x) => x.label == 'متوفى').fold<int>(0, (a, x) => a + x.n);
     var i = 0;
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-      children: [
-        StaggeredEntrance(
+    Widget card(String title, AppIconData icon, List<Count> items, {bool teal = false}) {
+      if (items.isEmpty) return const SizedBox.shrink();
+      final mx = items.map((e) => e.n).reduce((a, b) => a > b ? a : b);
+      return Padding(
+        padding: const EdgeInsets.only(top: 14),
+        child: StaggeredEntrance(
           index: i++,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('الأشخاص في السجل', style: t.textTheme.labelLarge),
-              AnimatedNumber(value: s.persons, style: t.textTheme.displaySmall),
-              const SizedBox(height: 4),
-              Text('${fmtNum(s.relations)} علاقة مسجّلة', style: t.textTheme.bodySmall),
-            ],
+          child: V35Card(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                CardTitle(title, icon: icon),
+                const SizedBox(height: 8),
+                for (final e in items) StatBar(label: e.label, n: e.n, max: mx, teal: teal),
+              ],
+            ),
           ),
         ),
-        const SizedBox(height: 16),
-        StaggeredEntrance(
-          index: i++,
-          child: OutlinedButton(
-            onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => DeceasedPage(controller: c))),
-            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-            child: Text('قسم المتوفين — ${fmtNum(dead)}'),
+      );
+    }
+
+    Widget kpi(String label, int n) => Expanded(
+          child: V35Card(
+            radius: 16,
+            padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 10),
+            child: Column(
+              children: [
+                Mono(fmt(n), size: 26, weight: FontWeight.w600, color: v.accentText),
+                const SizedBox(height: 4),
+                Text(label, style: TextStyle(fontSize: 12.5, color: v.muted)),
+              ],
+            ),
           ),
-        ),
-        _Bars(title: 'الجنس', items: s.sex, index: i++),
-        _Bars(title: 'الحالة', items: s.dead, index: i++),
-        _Bars(title: 'المحافظات', items: s.gov, index: i++),
-        _Bars(title: 'أكبر العائلات', items: s.families, index: i++),
-        _Bars(title: 'الفئات العمرية', items: s.ages, index: i++),
-        _Bars(title: 'المواليد حسب العقد', items: s.decades, index: i++),
-        const SizedBox(height: 16),
-        TextButton(
-          onPressed: () => _load(force: true),
-          style: TextButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-          child: const Text('أعد الحساب'),
-        ),
-      ],
-    );
-  }
-}
+        );
 
-/// أعمدة أفقية: الاسم، الشريط، العدد. أطول شريط = أكبر قيمة.
-class _Bars extends StatelessWidget {
-  const _Bars({required this.title, required this.items, required this.index});
-
-  final String title;
-  final List<Count> items;
-  final int index;
-
-  @override
-  Widget build(BuildContext context) {
-    if (items.isEmpty) return const SizedBox.shrink();
-    final b = context.brand;
-    final t = Theme.of(context);
-    final max = items.map((e) => e.n).reduce((a, c) => a > c ? a : c).clamp(1, 1 << 62);
-    return StaggeredEntrance(
-      index: index,
-      child: Padding(
-        padding: const EdgeInsets.only(top: 28),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(title, style: t.textTheme.titleMedium),
-            const SizedBox(height: 10),
-            for (final e in items)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
+    return RefreshIndicator(
+      onRefresh: () => _load(force: true),
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(14, 16, 14, 32),
+        children: [
+          StaggeredEntrance(
+            index: i++,
+            child: Row(children: [
+              kpi('إجمالي المواطنين', s.persons),
+              const SizedBox(width: 12),
+              kpi('إجمالي العلاقات', s.relations),
+            ]),
+          ),
+          const SizedBox(height: 14),
+          StaggeredEntrance(
+            index: i++,
+            child: PressScale(
+              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => DeceasedPage(controller: c))),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                decoration: BoxDecoration(
+                  gradient: V35.headGradient,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: V35.brass),
+                ),
                 child: Row(
                   children: [
-                    SizedBox(
-                      width: 110,
-                      child: Text(e.label, style: t.textTheme.bodySmall, overflow: TextOverflow.ellipsis),
-                    ),
-                    Expanded(
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(3),
-                        child: LinearProgressIndicator(
-                          value: e.n / max,
-                          minHeight: 8,
-                          color: t.colorScheme.primary,
-                          backgroundColor: b.line,
-                        ),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('قسم المتوفين', style: TextStyle(color: V35.parch, fontSize: 16, fontWeight: FontWeight.w700)),
+                          Text('تصفية وتصدير: الكل أو عدد محدد أو المعروض',
+                              style: TextStyle(color: V35.brassLight, fontSize: 12.5)),
+                        ],
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    SizedBox(
-                      width: 76,
-                      child: LtrNumber(fmtNum(e.n), style: t.textTheme.labelMedium),
-                    ),
+                    Mono(fmt(dead), size: 20, color: V35.brassLight, weight: FontWeight.w600),
+                    const SizedBox(width: 8),
+                    const AppIcon(AppIconData.chevron, size: 16, color: V35.brassLight),
                   ],
                 ),
               ),
-          ],
-        ),
+            ),
+          ),
+          card('التوزيع حسب الجنس', AppIconData.users, s.sex),
+          card('الحالة (حي / متوفى)', AppIconData.shield, s.dead, teal: true),
+          card('التوزيع حسب المحافظة', AppIconData.home, s.gov, teal: true),
+          card('أكبر العائلات', AppIconData.star, s.families),
+          card('الفئات العمرية', AppIconData.stats, s.ages),
+          card('المواليد حسب العقد', AppIconData.stats, s.decades, teal: true),
+          const SizedBox(height: 16),
+          TextButton(
+            onPressed: () => _load(force: true),
+            style: TextButton.styleFrom(minimumSize: const Size.fromHeight(48), foregroundColor: V35.teal700),
+            child: const Text('أعد الحساب'),
+          ),
+        ],
       ),
     );
   }

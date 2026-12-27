@@ -26,7 +26,7 @@ class Q {
 
   static Stats stats(RegistryRepository r) => r.stats();
 
-  static List<QualitySection> quality(RegistryRepository r) => r.quality();
+  static Map<String, Object?> quality(RegistryRepository r) => r.quality();
 
   static List<Person> Function(RegistryRepository) qualitySample(String kind, int offset) =>
       (r) => r.qualitySample(kind, offset: offset);

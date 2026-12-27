@@ -7,6 +7,9 @@ import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:sqlite3/sqlite3.dart';
 
+import 'package:material_ui/material_ui.dart' show ThemeMode;
+
+import '../app.dart';
 import '../config/brand_config.dart';
 import 'app_store.dart';
 import 'db_worker.dart';
@@ -55,6 +58,8 @@ class RegistryController extends ChangeNotifier {
       _tempDir = '${cache.path}/sqlite-tmp';
       try {
         store = AppStore.open('${support.path}/app_data.db');
+        final t = store.setting('theme');
+        if (t != null) themeMode.value = ThemeMode.values.firstWhere((m) => m.name == t, orElse: () => ThemeMode.system);
       } catch (_) {}
       try {
         FlutterForegroundTask.addTaskDataCallback(_onTask);

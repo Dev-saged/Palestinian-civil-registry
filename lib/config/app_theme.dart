@@ -52,6 +52,91 @@ class BrandColors extends ThemeExtension<BrandColors> {
 
 extension BrandColorsX on BuildContext {
   BrandColors get brand => Theme.of(this).extension<BrandColors>()!;
+  V35 get v => Theme.of(this).extension<V35>()!;
+}
+
+/// رموز واجهة `index.html` v3.5 حرفياً (متغيّرات :root ووضعها الداكن)، ليطابق
+/// التطبيق الواجهة الأصلية لوناً بلون: الترويسة الزيتية، النحاس، الورق، البطاقات.
+@immutable
+class V35 extends ThemeExtension<V35> {
+  const V35({
+    required this.paper,
+    required this.paper2,
+    required this.card,
+    required this.ink,
+    required this.muted,
+    required this.line,
+    required this.lineStrong,
+    required this.textStrong,
+    required this.accentText,
+    required this.dangerSoft,
+  });
+
+  // ثابتة في الوضعين كما في الأصل.
+  static const teal900 = Color(0xFF0B3634);
+  static const teal800 = Color(0xFF0E4B47);
+  static const teal700 = Color(0xFF12615B);
+  static const teal600 = Color(0xFF1C7A72);
+  static const brass = Color(0xFFB4863B);
+  static const brassLight = Color(0xFFD8B15E);
+  static const brassDeep = Color(0xFF8C651F);
+  static const onBrass = Color(0xFF231A06);
+  static const parch = Color(0xFFF4F1E9);
+  static const danger = Color(0xFFA63A34);
+  static const male = Color(0xFF1C6EA8);
+  static const female = Color(0xFFA23F73);
+
+  final Color paper, paper2, card, ink, muted, line, lineStrong, textStrong, accentText, dangerSoft;
+
+  static const light = V35(
+    paper: Color(0xFFF4F1E9),
+    paper2: Color(0xFFFBFAF4),
+    card: Color(0xFFFFFFFF),
+    ink: Color(0xFF16211E),
+    muted: Color(0xFF5C6B66),
+    line: Color(0x1F122824),
+    lineStrong: Color(0x38122824),
+    textStrong: Color(0xFF0B3634),
+    accentText: Color(0xFF0E4B47),
+    dangerSoft: Color(0xFFF3E2E0),
+  );
+
+  static const dark = V35(
+    paper: Color(0xFF0E1A18),
+    paper2: Color(0xFF132220),
+    card: Color(0xFF172826),
+    ink: Color(0xFFE7EEEB),
+    muted: Color(0xFF9DB0AA),
+    line: Color(0x1FE7EEEB),
+    lineStrong: Color(0x42E7EEEB),
+    textStrong: Color(0xFFE7EEEB),
+    accentText: Color(0xFF7FD6C4),
+    dangerSoft: Color(0xFF3A1F1D),
+  );
+
+  /// ظل البطاقات: `--shadow`.
+  List<BoxShadow> get shadow => [
+        BoxShadow(color: teal900.withValues(alpha: 0.06), blurRadius: 2, offset: const Offset(0, 1)),
+        BoxShadow(color: teal900.withValues(alpha: 0.08), blurRadius: 30, offset: const Offset(0, 8)),
+      ];
+
+  static const headGradient = LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: [teal800, teal900],
+  );
+
+  static const brassGradient = LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: [brassLight, brass],
+  );
+
+  @override
+  V35 copyWith() => this;
+
+  @override
+  V35 lerp(ThemeExtension<V35>? other, double t) => t < 0.5 || other is! V35 ? this : other;
 }
 
 class AppTheme {
@@ -75,7 +160,7 @@ class AppTheme {
     return ThemeData(
       useMaterial3: true,
       colorScheme: scheme,
-      scaffoldBackgroundColor: scheme.surface,
+      scaffoldBackgroundColor: (dark ? V35.dark : V35.light).paper,
       fontFamily: BrandConfig.fontFamily,
       textTheme: _textTheme(pick(BrandConfig.ink), pick(BrandConfig.mute)),
       visualDensity: VisualDensity.standard,
@@ -88,6 +173,7 @@ class AppTheme {
         toolbarHeight: 64,
       ),
       extensions: [
+        dark ? V35.dark : V35.light,
         BrandColors(
           card: pick(BrandConfig.card),
           ink: pick(BrandConfig.ink),
@@ -111,6 +197,9 @@ class AppTheme {
 
   /// أرقام جدولية: رقم الهوية والأعداد تبقى أعمدتها مستقيمة في القوائم والجداول.
   static const List<FontFeature> tabularFigures = [FontFeature.tabularFigures()];
+
+  /// خط الأرقام والهويات كما في الأصل (`.mono`).
+  static const mono = 'IBMPlexMono';
 
   /// سلّم من ستّ درجات واضحة. البطل (`displaySmall` 36) = 2.6 ضعف نص الجسم (14).
   /// ارتفاع سطر الجسم 1.6 — العربية تحتاج فسحة، و1.2 يخنقها.

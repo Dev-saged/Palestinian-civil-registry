@@ -255,8 +255,9 @@ void main() {
       expect(s.persons, 12);
       expect(statsFromJson(statsToJson(s)).sex.length, s.sex.length);
       final q = repo.quality();
-      final back = qualityFromJson(qualityToJson(q));
-      expect(back.first.items.first.n, 12);
+      expect(q['persons'], 12);
+      expect(RegistryRepository.qualityScore(q), inInclusiveRange(0, 100));
+      expect(repo.qualitySample('dead').length, 1);
       expect(repo.qualitySample('bad_check').length, 12);
     });
 

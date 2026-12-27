@@ -66,6 +66,10 @@ CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL);
   void putCache(String key, String fingerprint, Object? data) => db.execute(
       'INSERT OR REPLACE INTO kv VALUES (?, ?)', [key, jsonEncode({'fp': fingerprint, 'data': data})]);
 
+  String? setting(String k) => db.select('SELECT v FROM kv WHERE k=?', ['set:$k']).firstOrNull?['v'] as String?;
+
+  void setSetting(String k, String v) => db.execute('INSERT OR REPLACE INTO kv VALUES (?, ?)', ['set:$k', v]);
+
   void clearCache() => db.execute("DELETE FROM kv WHERE k LIKE 'cache:%'");
 
   void close() => db.close();

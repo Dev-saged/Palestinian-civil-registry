@@ -4,13 +4,13 @@ import '../../config/app_theme.dart';
 import '../../data/queries.dart';
 import '../../data/registry_controller.dart';
 import '../../data/registry_repository.dart';
-import '../../data/serial.dart';
 import '../common/people.dart';
 import '../icons/app_icons.dart';
-import '../motion/press_scale.dart';
+import '../motion/staggered.dart';
+import '../v35/kit.dart';
 
-/// جودة البيانات (`_quality_steps`): العلاقات اليتيمة، الحقول الناقصة، التكرار،
-/// وخانة التحقق — كل حالة قابلة للعرض تفتح سجلاتها.
+/// «جودة البيانات» كما في v3.5: حلقة المؤشّر من 100 وحكمها، ثم بلاطات المشاكل
+/// (كل بلاطة تفتح سجلاتها)، ثم توفّر الوالدين، ثم أكواد العلاقات.
 class QualityPage extends StatefulWidget {
   const QualityPage({super.key, required this.controller});
 
@@ -21,7 +21,7 @@ class QualityPage extends StatefulWidget {
 }
 
 class _QualityPageState extends State<QualityPage> {
-  List<QualitySection>? _q;
+  Map<String, Object?>? _q;
   String? _err;
   bool _busy = false;
 
@@ -29,8 +29,12 @@ class _QualityPageState extends State<QualityPage> {
   void initState() {
     super.initState();
     final c = widget.controller;
-    final cached = c.hasDatabase ? c.store.cached('cache:quality', c.fingerprint) : null;
-    if (cached != null) _q = qualityFromJson(cached);
+    final cached = c.hasDatabase ? c.store.cached('cache:quality2', c.fingerprint) : null;
+    if (cached is Map) {
+      _q = cached.cast<String, Object?>();
+    } else if (c.hasDatabase) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _run());
+    }
   }
 
   Future<void> _run() async {
@@ -41,7 +45,7 @@ class _QualityPageState extends State<QualityPage> {
     });
     try {
       final q = await c.run(Q.quality);
-      c.store.putCache('cache:quality', c.fingerprint, qualityToJson(q));
+      c.store.putCache('cache:quality2', c.fingerprint, q);
       if (mounted) setState(() => _q = q);
     } catch (e) {
       if (mounted) setState(() => _err = '$e');
@@ -51,83 +55,168 @@ class _QualityPageState extends State<QualityPage> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final b = context.brand;
-    final t = Theme.of(context);
+  Widget build(BuildContext context) => Column(
+        children: [
+          const SectionHead(title: 'جودة البيانات', sub: 'فحص سلامة السجل وعلاقاته'),
+          Expanded(child: _body(context)),
+        ],
+      );
+
+  int _g(String k) => (_q?[k] as num?)?.toInt() ?? 0;
+  int _s(String o, String k) => ((_q?[o] as Map?)?[k] as num?)?.toInt() ?? 0;
+
+  void _open(String kind, String title) => Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => _SamplePage(controller: widget.controller, kind: kind, title: title)));
+
+  Widget _body(BuildContext context) {
+    final v = context.v;
     final c = widget.controller;
     if (!c.hasDatabase) {
-      return const EmptyState(
-        title: 'جودة البيانات',
-        hint: 'العلاقات اليتيمة والحقول الناقصة والمعرّفات المكررة، كل حالة بسجلاتها. اختر ملف القاعدة أولاً من شاشة البحث.',
-      );
+      return const EmptyState(title: 'لا قاعدة بعد', hint: 'اختر ملف القاعدة أولاً من شاشة البحث.');
     }
-    if (_busy) return const WorkingLine('يفحص كل السجلات والعلاقات — قد يأخذ بضع دقائق، مرة واحدة فقط.');
+    if (_busy) {
+      return ListView(padding: const EdgeInsets.all(14), children: const [
+        V35Card(child: WorkingLine('جارٍ فحص السجل في الخلفية… يُحفظ الناتج فلا يُعاد إلا إن طلبت.')),
+      ]);
+    }
     final q = _q;
     if (q == null) {
       return EmptyState(
         title: _err == null ? 'فحص الجودة' : 'تعذّر الفحص',
-        hint: _err ?? 'يمرّ على كل السجلات ويحفظ النتيجة، فلا يُعاد إلا إن طلبت.',
+        hint: _err ?? 'يمرّ على كل السجلات ويحفظ النتيجة.',
         action: 'ابدأ الفحص',
         onAction: _run,
       );
     }
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-      children: [
-        for (final s in q) ...[
-          Text(s.title, style: t.textTheme.titleMedium),
-          const SizedBox(height: 6),
-          for (final (i, it) in s.items.indexed) ...[
-            if (i > 0) Divider(height: 1, color: b.line),
-            _Row(
-              it: it,
-              onTap: it.kind == null || it.n == 0
-                  ? null
-                  : () => Navigator.of(context).push(MaterialPageRoute<void>(
-                      builder: (_) => _SamplePage(controller: c, kind: it.kind!, title: it.label))),
+    final p = _g('persons'), r = _g('relations');
+    final score = RegistryRepository.qualityScore(q);
+    final verdict = score >= 90 ? 'ممتازة' : score >= 75 ? 'جيدة' : score >= 55 ? 'مقبولة' : 'تحتاج مراجعة';
+    final at = DateTime.fromMillisecondsSinceEpoch(_g('at'));
+    var i = 0;
+
+    Widget grid(String title, AppIconData icon, List<Widget> tiles) => Padding(
+          padding: const EdgeInsets.only(top: 14),
+          child: StaggeredEntrance(
+            index: i++,
+            child: V35Card(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  CardTitle(title, icon: icon),
+                  const SizedBox(height: 12),
+                  for (var k = 0; k < tiles.length; k += 2)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(child: tiles[k]),
+                            const SizedBox(width: 10),
+                            Expanded(child: k + 1 < tiles.length ? tiles[k + 1] : const SizedBox()),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
             ),
-          ],
-          const SizedBox(height: 24),
-        ],
-        TextButton(
-          onPressed: _run,
-          style: TextButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-          child: const Text('أعد الفحص'),
-        ),
-      ],
-    );
-  }
-}
+          ),
+        );
+    KpiTile t(String label, int n, int of, String? kind, {bool bad = true}) =>
+        KpiTile(label: label, value: n, of: of, bad: bad, onTap: kind == null || n == 0 ? null : () => _open(kind, label));
 
-class _Row extends StatelessWidget {
-  const _Row({required this.it, this.onTap});
-  final QualityItem it;
-  final VoidCallback? onTap;
+    final codes = (q['codes'] as List? ?? const []).cast<List>();
+    final codeMax = codes.isEmpty ? 1 : (codes.first[1] as num).toInt();
 
-  @override
-  Widget build(BuildContext context) {
-    final b = context.brand;
-    final t = Theme.of(context);
-    final pct = it.of == null || it.of == 0 ? null : it.n * 100 / it.of!;
-    final row = Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: Row(
+    return RefreshIndicator(
+      onRefresh: _run,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(14, 16, 14, 32),
         children: [
-          Expanded(child: Text(it.label, style: t.textTheme.bodyMedium)),
-          LtrNumber(fmtNum(it.n), style: t.textTheme.titleMedium),
-          if (pct != null) ...[
-            const SizedBox(width: 8),
-            SizedBox(
-              width: 56,
-              child: LtrNumber('${pct.toStringAsFixed(pct < 1 ? 2 : 1)}%',
-                  style: t.textTheme.labelSmall),
+          StaggeredEntrance(
+            index: i++,
+            child: V35Card(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('جودة البيانات: $verdict',
+                                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: v.textStrong)),
+                            const SizedBox(height: 6),
+                            Text('${fmt(p)} مواطن • ${fmt(r)} علاقة', style: TextStyle(fontSize: 13, color: v.muted)),
+                            Text('آخر فحص: ${at.day}/${at.month}/${at.year}', style: TextStyle(fontSize: 13, color: v.muted)),
+                            const SizedBox(height: 12),
+                            ToolButton(onTap: _run, label: 'إعادة الفحص', icon: AppIconData.sort),
+                          ],
+                        ),
+                      ),
+                      ScoreRing(score),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Text('المؤشر تقديري: يجمع وزن العلاقات اليتيمة والسجلات المعزولة والحقول الناقصة والمعرّفات المكرّرة.',
+                      style: TextStyle(fontSize: 12, color: v.muted, height: 1.5)),
+                ],
+              ),
             ),
-          ],
-          if (onTap != null) AppIcon(AppIconData.chevron, size: 16, color: b.mute),
+          ),
+          grid('مشاكل الارتباط والعلاقات', AppIconData.shield, [
+            t('علاقات تشير لشخص غير موجود', _g('orphan_target'), r, null),
+            t('علاقات صاحبها غير موجود', _g('orphan_subject'), r, null),
+            t('سجلات معزولة بلا علاقات', _g('isolated'), p, 'isolated'),
+            t('بلا أب ولا أم مسجّلين', _s('parents', 'neither'), p, 'no_parents'),
+            t('معرّفات مكرّرة', _g('dup_ids'), p, 'dup_ids'),
+            t('معرّفات فارغة', _g('empty_ids'), p, 'empty_ids'),
+            t('أرقام لا تمرّ خانة التحقق', _g('bad_check'), p, 'bad_check'),
+          ]),
+          grid('اكتمال الحقول', AppIconData.idcard, [
+            t('بلا تاريخ ميلاد', _s('fields', 'no_birth'), p, 'no_birth'),
+            t('بلا اسم أم', _s('fields', 'no_mother'), p, 'no_mother'),
+            t('بلا محافظة', _s('fields', 'no_region'), p, 'no_region'),
+            t('بلا جنس', _s('fields', 'no_sex'), p, 'no_sex'),
+            t('بلا اسم عائلة', _s('fields', 'no_family'), p, 'no_family'),
+            t('متوفون', _s('fields', 'dead'), p, 'dead', bad: false),
+          ]),
+          Padding(
+            padding: const EdgeInsets.only(top: 14),
+            child: V35Card(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const CardTitle('توفّر بيانات الوالدين', icon: AppIconData.users),
+                  const SizedBox(height: 8),
+                  StatBar(label: 'الأب والأم معاً', n: _s('parents', 'both_p'), max: p, teal: true),
+                  StatBar(label: 'الأب فقط', n: _s('parents', 'father_only'), max: p),
+                  StatBar(label: 'الأم فقط', n: _s('parents', 'mother_only'), max: p),
+                  StatBar(label: 'لا أحد', n: _s('parents', 'neither'), max: p),
+                ],
+              ),
+            ),
+          ),
+          if (codes.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 14),
+              child: V35Card(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const CardTitle('أكثر أكواد العلاقات استخداماً', icon: AppIconData.stats),
+                    const SizedBox(height: 8),
+                    for (final cd in codes.take(12))
+                      StatBar(label: 'الكود ${cd[0]}', n: (cd[1] as num).toInt(), max: codeMax, teal: true),
+                  ],
+                ),
+              ),
+            ),
         ],
       ),
     );
-    return onTap == null ? row : PressScale(onTap: onTap!, child: row);
   }
 }
 
@@ -166,19 +255,30 @@ class _SamplePageState extends State<_SamplePage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(widget.title)),
-        body: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+        backgroundColor: context.v.paper,
+        body: Column(
           children: [
-            PeopleList(people: _people, controller: widget.controller),
-            if (_busy) const WorkingLine('يحمّل…'),
-            if (!_busy && !_end)
-              TextButton(
-                onPressed: _more,
-                style: TextButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-                child: const Text('حمّل مئة أخرى'),
+            SectionHead(
+              title: widget.title,
+              sub: '${_people.length}${_end ? '' : '+'} سجل',
+              onClose: () => Navigator.of(context).maybePop(),
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(14, 14, 14, 32),
+                children: [
+                  PeopleList(people: _people, controller: widget.controller),
+                  if (_busy) const WorkingLine('يحمّل…'),
+                  if (!_busy && !_end)
+                    TextButton(
+                      onPressed: _more,
+                      style: TextButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                      child: const Text('حمّل مئة أخرى'),
+                    ),
+                  if (_end && _people.isEmpty) const EmptyState(title: 'لا سجلات', hint: 'لا شيء في هذه الحالة.'),
+                ],
               ),
-            if (_end && _people.isEmpty) const EmptyState(title: 'لا سجلات', hint: 'لا شيء في هذه الحالة.'),
+            ),
           ],
         ),
       );

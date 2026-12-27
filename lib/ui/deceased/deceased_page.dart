@@ -6,7 +6,9 @@ import '../../data/queries.dart';
 import '../../data/registry_controller.dart';
 import '../../data/registry_repository.dart';
 import '../common/people.dart';
+import '../icons/app_icons.dart';
 import '../motion/staggered.dart';
+import '../v35/kit.dart';
 import '../motion/motion.dart';
 
 /// قسم المتوفين: تصفية بالعائلة والمحافظة والجنس وسنة الوفاة، وتصدير الكل أو عدد
@@ -139,23 +141,22 @@ class _DeceasedPageState extends State<DeceasedPage> {
     if (n != null && n > 0) await _export(n);
   }
 
-  InputDecoration _dec(String label) => InputDecoration(
-        labelText: label,
-        filled: true,
-        fillColor: context.brand.card,
-        isDense: true,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-      );
+  InputDecoration _dec(String label) => v35Input(context, '', label: label).copyWith(hintText: null);
 
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context);
     final c = widget.controller;
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('قسم المتوفين'),
-        actions: [
-          PopupMenuButton<String>(
+      backgroundColor: context.v.paper,
+      body: Column(children: [
+        SectionHead(
+          title: 'قسم المتوفين',
+          sub: _count == null ? 'تصفية وتصدير' : '${fmtNum(_count!)} متوفى بهذه الشروط',
+          onClose: () => Navigator.of(context).maybePop(),
+          bottom: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: PopupMenuButton<String>(
             tooltip: 'تصدير',
             enabled: !_exporting && (_count ?? 0) > 0,
             onSelected: (v) => switch (v) {
@@ -168,14 +169,13 @@ class _DeceasedPageState extends State<DeceasedPage> {
               const PopupMenuItem(value: 'count', child: Text('تصدير عدد محدد')),
               PopupMenuItem(value: 'shown', child: Text('تصدير المعروض (${_people.length})')),
             ],
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Center(child: Text(_exporting ? 'يصدّر…' : 'تصدير', style: t.textTheme.labelLarge)),
+            child: IgnorePointer(
+              child: ToolButton(onTap: () {}, label: _exporting ? 'يصدّر…' : 'تصدير', icon: AppIconData.download, primary: true),
             ),
           ),
-        ],
-      ),
-      body: ListView(
+          ),
+        ),
+        Expanded(child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
         children: [
           StaggeredEntrance(
@@ -253,7 +253,8 @@ class _DeceasedPageState extends State<DeceasedPage> {
           if (!_busy && _count == 0)
             const EmptyState(title: 'لا متوفين بهذه الشروط', hint: 'وسّع الشروط أو امسح العائلة.'),
         ],
-      ),
+      )),
+      ]),
     );
   }
 }

@@ -29,18 +29,3 @@ Stats statsFromJson(Object? o) {
   );
 }
 
-List<Object> qualityToJson(List<QualitySection> q) => [
-      for (final s in q)
-        {
-          't': s.title,
-          'i': [for (final i in s.items) [i.label, i.n, i.of, i.kind]],
-        }
-    ];
-
-List<QualitySection> qualityFromJson(Object? o) => [
-      for (final s in (o as List).cast<Map<String, Object?>>())
-        QualitySection(s['t'] as String, [
-          for (final i in (s['i'] as List))
-            QualityItem(i[0] as String, i[1] as int, of: i[2] as int?, kind: i[3] as String?)
-        ])
-    ];

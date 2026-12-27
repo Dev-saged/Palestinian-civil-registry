@@ -21,6 +21,10 @@ enum AppIconData {
   copy,
   more,
   share,
+  filter,
+  sort,
+  users,
+  idcard,
 }
 
 class AppIcon extends StatelessWidget {
@@ -248,6 +252,47 @@ class _IconPainter extends CustomPainter {
         for (final x in [6.0, 12.0, 18.0]) {
           path.addOval(Rect.fromCircle(center: Offset(x, 12), radius: 1.2));
         }
+      case AppIconData.filter:
+        path
+          ..moveTo(4, 5)
+          ..lineTo(20, 5)
+          ..lineTo(14, 12.5)
+          ..lineTo(14, 19)
+          ..lineTo(10, 17)
+          ..lineTo(10, 12.5)
+          ..close();
+      case AppIconData.sort:
+        path
+          ..moveTo(8, 4)
+          ..lineTo(8, 20)
+          ..moveTo(4.5, 7.5)
+          ..lineTo(8, 4)
+          ..lineTo(11.5, 7.5)
+          ..moveTo(16, 20)
+          ..lineTo(16, 4)
+          ..moveTo(12.5, 16.5)
+          ..lineTo(16, 20)
+          ..lineTo(19.5, 16.5);
+      case AppIconData.users:
+        path
+          ..addOval(Rect.fromCircle(center: const Offset(9, 8), radius: 3.2))
+          ..moveTo(3.5, 19)
+          ..cubicTo(3.5, 15.5, 6, 13.5, 9, 13.5)
+          ..cubicTo(12, 13.5, 14.5, 15.5, 14.5, 19)
+          ..addOval(Rect.fromCircle(center: const Offset(16.5, 8.5), radius: 2.6))
+          ..moveTo(16.5, 13.5)
+          ..cubicTo(19, 13.5, 20.5, 15.3, 20.5, 18);
+      case AppIconData.idcard:
+        path
+          ..addRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(3, 5, 18, 14), const Radius.circular(2.5)))
+          ..addOval(Rect.fromCircle(center: const Offset(8.5, 11), radius: 2))
+          ..moveTo(5.5, 16)
+          ..cubicTo(6, 14.5, 7, 14, 8.5, 14)
+          ..cubicTo(10, 14, 11, 14.5, 11.5, 16)
+          ..moveTo(14, 10)
+          ..lineTo(18, 10)
+          ..moveTo(14, 13.5)
+          ..lineTo(17, 13.5);
       case AppIconData.share:
         path
           ..addOval(Rect.fromCircle(center: const Offset(17, 6), radius: 2.4))

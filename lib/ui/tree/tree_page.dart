@@ -7,10 +7,10 @@ import '../../data/registry_repository.dart';
 import '../common/people.dart';
 import '../icons/app_icons.dart';
 import '../motion/press_scale.dart';
-import '../person/person_page.dart';
+import '../v35/kit.dart';
 
-/// شجرة العائلة من الجدّ الأول نزولاً (`_build_tree`): كل فرع يُطوى ويُفتح، ومسار
-/// الشخص إلى الجذر مفتوح ومميَّز، والأزواج تحت كل شخص.
+/// شجرة العائلة بأسلوب «قائمة» في v3.5: رأس زيتي «شجرة عائلة …» وأزرار توسيع/طيّ،
+/// وكل شخص بطاقة بحرفه الأول، والزوجات صفوف نحاسية تحته، والفروع تُطوى وتُفتح.
 class TreePage extends StatefulWidget {
   const TreePage({super.key, required this.controller, required this.id});
 
@@ -26,10 +26,12 @@ class _TreePageState extends State<TreePage> {
   late Future<TreeResult?> _f = _load();
   final _open = <String>{};
   Set<String> _path = {};
+  TreeResult? _last;
 
   Future<TreeResult?> _load() async {
     final r = await widget.controller.run(Q.tree(widget.id, _fromTop, 7));
     if (r != null) {
+      _last = r;
       _path = r.path.toSet();
       _open
         ..clear()
@@ -38,10 +40,12 @@ class _TreePageState extends State<TreePage> {
     return r;
   }
 
-  void _toggleTop() => setState(() {
-        _fromTop = !_fromTop;
-        _f = _load();
-      });
+  void _all(TreeNode n, bool open) {
+    if (n.children.isNotEmpty) open ? _open.add(n.person.id) : _open.remove(n.person.id);
+    for (final c in n.children) {
+      _all(c, open);
+    }
+  }
 
   List<TreeNode> _visible(TreeNode n) => [
         n,
@@ -51,107 +55,220 @@ class _TreePageState extends State<TreePage> {
 
   @override
   Widget build(BuildContext context) {
-    final b = context.brand;
-    final t = Theme.of(context);
+    final v = context.v;
+    final r = _last;
+    Widget seg(String t, bool on, VoidCallback tap) => PressScale(
+          onTap: tap,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 42),
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            decoration: BoxDecoration(
+              color: on ? V35.brassLight : Colors.white.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: on ? V35.brassDeep : Colors.white.withValues(alpha: 0.2)),
+            ),
+            alignment: Alignment.center,
+            child: Text(t,
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: on ? V35.onBrass : V35.parch)),
+          ),
+        );
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('شجرة العائلة'),
-        actions: [
-          TextButton(
-            onPressed: _toggleTop,
-            child: Text(_fromTop ? 'من الشخص' : 'من الجدّ الأول'),
+      backgroundColor: v.paper,
+      body: Column(
+        children: [
+          SectionHead(
+            title: r == null ? 'شجرة العائلة' : 'شجرة عائلة ${r.root.person.family}',
+            sub: r == null
+                ? null
+                : '${_fromTop ? 'من الجدّ الأول' : 'من الشخص'}: ${r.root.person.fullName} • ${fmt(r.count)} فرد',
+            onClose: () => Navigator.of(context).maybePop(),
+            bottom: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  seg('من الجدّ الأول', _fromTop, () => setState(() {
+                        _fromTop = true;
+                        _f = _load();
+                      })),
+                  const SizedBox(width: 8),
+                  seg('من الشخص', !_fromTop, () => setState(() {
+                        _fromTop = false;
+                        _f = _load();
+                      })),
+                  const SizedBox(width: 8),
+                  seg('توسيع الكل', false, () => setState(() => _all(_last!.root, true))),
+                  const SizedBox(width: 8),
+                  seg('طيّ الكل', false, () => setState(() {
+                        _open.clear();
+                        _open.addAll(_path);
+                      })),
+                ],
+              ),
+            ),
+          ),
+          Expanded(
+            child: FutureBuilder<TreeResult?>(
+              future: _f,
+              builder: (context, snap) {
+                if (snap.connectionState != ConnectionState.done) return const WorkingLine('يبني الشجرة…');
+                if (snap.hasError) return EmptyState(title: 'تعذّر بناء الشجرة', hint: '${snap.error}');
+                final t = snap.data;
+                if (t == null) return const EmptyState(title: 'تعذّر بناء الشجرة', hint: 'لا سجل بهذا الرقم.');
+                final rows = _visible(t.root);
+                return ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 32),
+                  itemCount: rows.length + (t.truncated ? 1 : 0),
+                  itemBuilder: (context, i) {
+                    if (i == rows.length) {
+                      return Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Text('الشجرة أكبر من المعروض. افتحها «من الشخص» لترى فرعه كاملاً.',
+                            style: TextStyle(fontSize: 12.5, color: v.muted)),
+                      );
+                    }
+                    return _NodeRow(
+                      n: rows[i],
+                      focus: rows[i].person.id == t.focusId,
+                      onPath: _path.contains(rows[i].person.id),
+                      open: _open.contains(rows[i].person.id) || rows[i].depth == 0,
+                      onToggle: () => setState(() {
+                        final id = rows[i].person.id;
+                        _open.contains(id) ? _open.remove(id) : _open.add(id);
+                      }),
+                      onOpen: (id) => openPerson(context, widget.controller, id),
+                    );
+                  },
+                );
+              },
+            ),
           ),
         ],
       ),
-      body: FutureBuilder<TreeResult?>(
-        future: _f,
-        builder: (context, snap) {
-          if (snap.connectionState != ConnectionState.done) return const WorkingLine('يبني الشجرة…');
-          if (snap.hasError) return EmptyState(title: 'تعذّر بناء الشجرة', hint: '${snap.error}');
-          final r = snap.data;
-          if (r == null) return const EmptyState(title: 'تعذّر بناء الشجرة', hint: 'لا سجل بهذا الرقم.');
-          final rows = _visible(r.root);
-          return ListView.builder(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 32),
-            itemCount: rows.length + 1,
-            itemBuilder: (context, i) {
-              if (i == 0) {
-                return Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 4, 4, 12),
-                  child: Text(
-                    '${fmtNum(r.count)} شخصاً${r.truncated ? ' — الشجرة أكبر من المعروض، افتح من الشخص لرؤية فرعه' : ''}',
-                    style: t.textTheme.bodySmall,
+    );
+  }
+}
+
+class _NodeRow extends StatelessWidget {
+  const _NodeRow({
+    required this.n,
+    required this.focus,
+    required this.onPath,
+    required this.open,
+    required this.onToggle,
+    required this.onOpen,
+  });
+
+  final TreeNode n;
+  final bool focus, onPath, open;
+  final VoidCallback onToggle;
+  final ValueChanged<String> onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final v = context.v;
+    final p = n.person;
+    final indent = n.depth.clamp(0, 8) * 12.0;
+    final hasKids = n.children.isNotEmpty;
+    return Padding(
+      padding: EdgeInsetsDirectional.only(start: indent, bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          PressScale(
+            onTap: () => onOpen(p.id),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 64),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: v.card,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: focus ? V35.teal700 : (onPath ? V35.brass : v.line), width: focus ? 2 : 1),
+                boxShadow: v.shadow,
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(color: V35.brassLight, borderRadius: BorderRadius.circular(10)),
+                    alignment: Alignment.center,
+                    child: Text(p.first.isEmpty ? '؟' : p.first.characters.first,
+                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: V35.onBrass)),
                   ),
-                );
-              }
-              final n = rows[i - 1];
-              final focus = n.person.id == r.focusId;
-              final onPath = _path.contains(n.person.id);
-              final hasKids = n.children.isNotEmpty;
-              final isOpen = _open.contains(n.person.id) || n.depth == 0;
-              final indent = (n.depth.clamp(0, 10)) * 14.0;
-              return Padding(
-                padding: EdgeInsetsDirectional.only(start: indent),
-                child: Container(
-                  decoration: BoxDecoration(
-                    border: BorderDirectional(
-                      start: BorderSide(color: onPath ? b.accent : b.line, width: onPath ? 2 : 1),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(p.fullName.isEmpty ? 'بلا اسم' : p.fullName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: v.ink)),
+                        Row(
+                          children: [
+                            Mono(p.id, size: 12, color: v.muted),
+                            if (hasKids) Text(' · ${n.children.length} فرع', style: TextStyle(fontSize: 12, color: v.muted)),
+                          ],
+                        ),
+                      ],
                     ),
-                    color: focus ? b.accent.withValues(alpha: 0.10) : null,
                   ),
-                  child: PressScale(
-                    onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                        builder: (_) => PersonPage(controller: widget.controller, id: n.person.id))),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          SizedBox(
-                            width: 40,
-                            height: 40,
-                            child: hasKids && n.depth > 0
-                                ? IconButton(
-                                    tooltip: isOpen ? 'اطوِ' : 'افتح',
-                                    padding: EdgeInsets.zero,
-                                    onPressed: () => setState(() =>
-                                        isOpen ? _open.remove(n.person.id) : _open.add(n.person.id)),
-                                    icon: AppIcon(isOpen ? AppIconData.close : AppIconData.add,
-                                        size: 16, color: b.mute),
-                                  )
-                                : null,
-                          ),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  '${n.person.first.isEmpty ? n.person.fullName : n.person.first}'
-                                  '${n.person.deceased ? ' (متوفى)' : ''}',
-                                  style: t.textTheme.bodyLarge?.copyWith(
-                                    fontWeight: focus || onPath ? FontWeight.w700 : FontWeight.w500,
-                                  ),
-                                ),
-                                Text(
-                                  [
-                                    if (n.person.birth.isNotEmpty) n.person.birth,
-                                    if (hasKids) '${n.children.length} أبناء',
-                                    if (n.spouses.isNotEmpty) 'الزوج/ة: ${n.spouses.map((s) => s.first).join('، ')}',
-                                  ].join('  ·  '),
-                                  style: t.textTheme.labelSmall,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
+                  Pill(p.deceased ? 'متوفى' : 'حي', color: p.deceased ? v.muted : V35.teal600),
+                  if (hasKids && n.depth > 0)
+                    IconButton(
+                      tooltip: open ? 'اطوِ الفرع' : 'افتح الفرع',
+                      onPressed: onToggle,
+                      icon: AnimatedRotation(
+                        turns: open ? -0.25 : 0.25,
+                        duration: const Duration(milliseconds: 200),
+                        child: AppIcon(AppIconData.chevron, size: 16, color: v.accentText),
                       ),
                     ),
+                ],
+              ),
+            ),
+          ),
+          for (final s in n.spouses)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(start: 16, top: 6),
+              child: PressScale(
+                onTap: () => onOpen(s.id),
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 54),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: V35.brassLight.withValues(alpha: 0.35),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: V35.brass),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 30,
+                        height: 30,
+                        decoration: const BoxDecoration(color: V35.brassLight, shape: BoxShape.circle),
+                        alignment: Alignment.center,
+                        child: const AppIcon(AppIconData.kinship, size: 15, color: V35.onBrass),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('${s.female ? 'زوجة' : 'زوج'}: ${s.fullName}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: v.ink)),
+                            Mono(s.id, size: 11.5, color: v.muted),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              );
-            },
-          );
-        },
+              ),
+            ),
+        ],
       ),
     );
   }

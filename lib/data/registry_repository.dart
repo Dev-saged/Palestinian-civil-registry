@@ -191,22 +191,6 @@ class Stats {
   final List<Count> sex, dead, gov, families, ages, decades;
 }
 
-class QualityItem {
-  const QualityItem(this.label, this.n, {this.of, this.kind});
-  final String label;
-  final int n;
-  final int? of;
-
-  /// مفتاح قائمة السجلات إن كانت الحالة قابلة للعرض.
-  final String? kind;
-}
-
-class QualitySection {
-  const QualitySection(this.title, this.items);
-  final String title;
-  final List<QualityItem> items;
-}
-
 class DeceasedFilter {
   const DeceasedFilter({this.family = '', this.region = '', this.fromYear, this.toYear, this.sex = ''});
   final String family, region, sex;
@@ -925,17 +909,9 @@ SELECT id FROM up WHERE id IS NOT NULL ORDER BY d''', [pid, maxd]);
 
   // ── الجودة (`_quality_steps`) ──────────────────────────────────────
 
-  List<QualitySection> quality() {
+  /// نتيجة الفحص بنفس مفاتيح `_quality_steps` في app.py (تُحفظ JSON كما هي).
+  Map<String, Object?> quality() {
     int one(String sql) => db.select(sql).first.columnAt(0) as int? ?? 0;
-    final persons = count();
-    final relations = one('SELECT COUNT(*) FROM Relations');
-    final orphanS = one('SELECT COUNT(*) FROM Relations r LEFT JOIN persons p ON p.CI_ID_NUM=r.CF_ID_NUM '
-        'WHERE p.CI_ID_NUM IS NULL');
-    final orphanT = one('SELECT COUNT(*) FROM Relations r LEFT JOIN persons p ON p.CI_ID_NUM=r.CF_ID_RELATIVE '
-        'WHERE p.CI_ID_NUM IS NULL');
-    final isolated = one('SELECT COUNT(*) FROM persons p WHERE '
-        'NOT EXISTS (SELECT 1 FROM Relations r WHERE r.CF_ID_NUM=p.CI_ID_NUM) AND '
-        'NOT EXISTS (SELECT 1 FROM Relations r WHERE r.CF_ID_RELATIVE=p.CI_ID_NUM)');
     final par = db.select(
         'WITH f AS (SELECT DISTINCT CF_ID_NUM id FROM Relations WHERE CF_RELATIVE_CD IN (1,11)), '
         'm AS (SELECT DISTINCT CF_ID_NUM id FROM Relations WHERE CF_RELATIVE_CD IN (2,12)) '
@@ -949,9 +925,9 @@ SELECT id FROM up WHERE id IS NOT NULL ORDER BY d''', [pid, maxd]);
         'SUM(CASE WHEN MOTHER_NAME1 IS NULL OR MOTHER_NAME1 IN $_blank THEN 1 ELSE 0 END) no_mother, '
         'SUM(CASE WHEN CITTTTY IS NULL OR CITTTTY IN $_blank THEN 1 ELSE 0 END) no_region, '
         'SUM(CASE WHEN CI_SEX_CD IS NULL OR CI_SEX_CD IN $_blank THEN 1 ELSE 0 END) no_sex, '
-        'SUM(CASE WHEN CI_FAMILY_ARB IS NULL OR CI_FAMILY_ARB IN $_blank THEN 1 ELSE 0 END) no_family '
+        'SUM(CASE WHEN CI_FAMILY_ARB IS NULL OR CI_FAMILY_ARB IN $_blank THEN 1 ELSE 0 END) no_family, '
+        'SUM(CASE WHEN CI_DEAD_DT IS NOT NULL AND CI_DEAD_DT NOT IN $_blank THEN 1 ELSE 0 END) dead '
         'FROM persons').first;
-    final dup = one('SELECT COUNT(*) FROM (SELECT CI_ID_NUM FROM persons GROUP BY CI_ID_NUM HAVING COUNT(*)>1)');
     var badCheck = 0;
     final st = db.prepare('SELECT CI_ID_NUM FROM persons');
     final cur = st.selectCursor();
@@ -959,40 +935,48 @@ SELECT id FROM up WHERE id IS NOT NULL ORDER BY d''', [pid, maxd]);
       if (!idChecksumOk(pad9('${cur.current.columnAt(0)}'))) badCheck++;
     }
     st.close();
-    final codes = db.select(
-        'SELECT CF_RELATIVE_CD c, COUNT(*) n FROM Relations GROUP BY CF_RELATIVE_CD ORDER BY n DESC');
-    int v(Row r, String k) => r[k] as int? ?? 0;
-    return [
-      QualitySection('الحجم', [
-        QualityItem('الأشخاص', persons),
-        QualityItem('العلاقات', relations),
-      ]),
-      QualitySection('العلاقات', [
-        QualityItem('علاقة صاحبها غير موجود', orphanS, of: relations),
-        QualityItem('علاقة قريبها غير موجود', orphanT, of: relations),
-        QualityItem('أشخاص بلا أي علاقة', isolated, of: persons, kind: 'isolated'),
-      ]),
-      QualitySection('الوالدان', [
-        QualityItem('الأب والأم معاً', v(par, 'both_p'), of: persons),
-        QualityItem('الأب فقط', v(par, 'father_only'), of: persons),
-        QualityItem('الأم فقط', v(par, 'mother_only'), of: persons),
-        QualityItem('بلا والدين', v(par, 'neither'), of: persons, kind: 'no_parents'),
-      ]),
-      QualitySection('الحقول الناقصة', [
-        QualityItem('بلا تاريخ ميلاد', v(fld, 'no_birth'), of: persons, kind: 'no_birth'),
-        QualityItem('بلا اسم أم', v(fld, 'no_mother'), of: persons, kind: 'no_mother'),
-        QualityItem('بلا محافظة', v(fld, 'no_region'), of: persons, kind: 'no_region'),
-        QualityItem('بلا جنس', v(fld, 'no_sex'), of: persons, kind: 'no_sex'),
-        QualityItem('بلا عائلة', v(fld, 'no_family'), of: persons, kind: 'no_family'),
-      ]),
-      QualitySection('المعرّفات', [
-        QualityItem('أرقام مكررة', dup, kind: 'dup_ids'),
-        QualityItem('أرقام لا تمرّ خانة التحقق', badCheck, of: persons, kind: 'bad_check'),
-      ]),
-      QualitySection('أكواد العلاقات', [
-        for (final r in codes) QualityItem('الكود ${r['c']}', r['n'] as int, of: relations),
-      ]),
-    ];
+    Map<String, int> m(Row r) => {for (final k in r.keys) k: (r[k] as int?) ?? 0};
+    return {
+      'persons': count(),
+      'relations': one('SELECT COUNT(*) FROM Relations'),
+      'orphan_subject': one('SELECT COUNT(*) FROM Relations r LEFT JOIN persons p ON p.CI_ID_NUM=r.CF_ID_NUM '
+          'WHERE p.CI_ID_NUM IS NULL'),
+      'orphan_target': one('SELECT COUNT(*) FROM Relations r LEFT JOIN persons p ON p.CI_ID_NUM=r.CF_ID_RELATIVE '
+          'WHERE p.CI_ID_NUM IS NULL'),
+      'isolated': one('SELECT COUNT(*) FROM persons p WHERE '
+          'NOT EXISTS (SELECT 1 FROM Relations r WHERE r.CF_ID_NUM=p.CI_ID_NUM) AND '
+          'NOT EXISTS (SELECT 1 FROM Relations r WHERE r.CF_ID_RELATIVE=p.CI_ID_NUM)'),
+      'parents': m(par),
+      'fields': m(fld),
+      'dup_ids': one('SELECT COUNT(*) FROM (SELECT CI_ID_NUM FROM persons GROUP BY CI_ID_NUM HAVING COUNT(*)>1)'),
+      'empty_ids': one("SELECT COUNT(*) FROM persons WHERE CI_ID_NUM IS NULL OR CI_ID_NUM=''"),
+      'bad_check': badCheck,
+      'codes': [
+        for (final r in db.select(
+            'SELECT CF_RELATIVE_CD c, COUNT(*) n FROM Relations GROUP BY CF_RELATIVE_CD ORDER BY n DESC'))
+          [r['c'], r['n']]
+      ],
+      'at': DateTime.now().millisecondsSinceEpoch,
+    };
+  }
+
+  /// مؤشّر الجودة من 100 (`qualityScore` في index.html حرفياً).
+  static int qualityScore(Map<String, Object?> r) {
+    int g(String k) => (r[k] as num?)?.toInt() ?? 0;
+    int sub(String o, String k) => ((r[o] as Map?)?[k] as num?)?.toInt() ?? 0;
+    final pp = g('persons') < 1 ? 1 : g('persons');
+    final rr = g('relations') < 1 ? 1 : g('relations');
+    double rate(int n, int t) => (n / t).clamp(0.0, 1.0);
+    double cap(double x) => x > 1 ? 1 : x;
+    final pen = .25 * cap(rate(g('orphan_subject') + g('orphan_target'), rr) * 8) +
+        .15 * cap(rate(g('isolated'), pp) * 4) +
+        .10 * rate(sub('parents', 'neither'), pp) +
+        .15 * rate(sub('fields', 'no_birth'), pp) +
+        .10 * rate(sub('fields', 'no_mother'), pp) +
+        .10 * rate(sub('fields', 'no_region'), pp) +
+        .05 * rate(sub('fields', 'no_sex'), pp) +
+        .10 * cap(rate(g('dup_ids') + g('empty_ids'), pp) * 50);
+    return (100 * (1 - pen)).round().clamp(0, 100);
   }
 
   static const _kinds = {
@@ -1006,6 +990,8 @@ SELECT id FROM up WHERE id IS NOT NULL ORDER BY d''', [pid, maxd]);
     'no_sex': '(p.CI_SEX_CD IS NULL OR p.CI_SEX_CD IN $_blank)',
     'no_family': '(p.CI_FAMILY_ARB IS NULL OR p.CI_FAMILY_ARB IN $_blank)',
     'dup_ids': 'p.CI_ID_NUM IN (SELECT CI_ID_NUM FROM persons GROUP BY CI_ID_NUM HAVING COUNT(*)>1)',
+    'empty_ids': "(p.CI_ID_NUM IS NULL OR p.CI_ID_NUM='')",
+    'dead': '(p.CI_DEAD_DT IS NOT NULL AND p.CI_DEAD_DT NOT IN $_blank)',
   };
 
   /// سجلات حالة جودة واحدة، بالترقيم.
