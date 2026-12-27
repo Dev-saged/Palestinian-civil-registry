@@ -140,14 +140,14 @@ void main() {
     db.close();
 
     final repo = RegistryRepository.open(path);
-    final byId = repo.search('$me');
+    final byId = repo.smartSearch('$me');
     expect(byId.people.single.fullName, 'عبد الله أحمد سالم الأحمد');
-    final byName = repo.search('عبدالله احمد');
-    expect(byName.reading, 'اسم وأب');
+    final byName = repo.smartSearch('عبدالله احمد');
+    expect(byName.reading, contains('اسم الأب'));
     expect(byName.people.map((p) => p.id), ['$me']);
-    expect(repo.search('ابراهيم سالم الاحمد').people.single.deceased, isTrue);
-    expect(repo.search('يوسف ابراهيم سالم الاحمد').people.single.id, '$u');
-    expect(repo.search('غير موجود').people, isEmpty);
+    expect(repo.smartSearch('ابراهيم سالم الاحمد').people.single.deceased, isTrue);
+    expect(repo.smartSearch('يوسف ابراهيم سالم الاحمد').people.single.id, '$u');
+    expect(repo.smartSearch('غير موجود').people, isEmpty);
     repo.close();
   });
 
