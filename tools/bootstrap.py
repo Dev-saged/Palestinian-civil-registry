@@ -89,10 +89,38 @@ def patch_native():
         open(os.path.join(os.path.dirname(path), name), "w", encoding="utf-8").write(source.replace("{{PACKAGE}}", package))
 
 
+def install_icon():
+    """ينسخ أيقونة التطبيق المولَّدة فوق أيقونة Flutter الافتراضية.
+
+    الصور مُولَّدة مسبقاً في `android-res/` بـ`tools/make_icon.py`، فلا يحتاج CI
+    إلى cairo. تُحذف `ic_launcher_round` لأن الأيقونة المتكيّفة تغني عنها، ووجودها
+    يُبقي الشكل الافتراضي على بعض المشغّلات.
+    """
+    src = os.path.join(ROOT, "android-res")
+    dst = os.path.join(ROOT, "android", "app", "src", "main", "res")
+    if not os.path.isdir(src) or not os.path.isdir(dst):
+        return
+    for folder in sorted(os.listdir(src)):
+        s_dir = os.path.join(src, folder)
+        d_dir = os.path.join(dst, folder)
+        os.makedirs(d_dir, exist_ok=True)
+        for f in os.listdir(s_dir):
+            with open(os.path.join(s_dir, f), "rb") as fh:
+                data = fh.read()
+            with open(os.path.join(d_dir, f), "wb") as fh:
+                fh.write(data)
+    for folder in os.listdir(dst):
+        rnd = os.path.join(dst, folder, "ic_launcher_round.png")
+        if os.path.isfile(rnd):
+            os.remove(rnd)
+    print("icon installed")
+
+
 def main():
     name = sys.argv[1] if len(sys.argv) > 1 else os.path.basename(ROOT)
     generate(name)
     patch_gradle()
+    install_icon()
     brand = os.path.join(ROOT, "lib", "config", "brand_config.dart")
     label = name
     m = re.search(r"appName\s*=\s*'([^']*)'", open(brand, encoding="utf-8").read())
