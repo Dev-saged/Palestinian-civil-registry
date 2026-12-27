@@ -547,7 +547,7 @@ class KpiTile extends StatelessWidget {
           const SizedBox(height: 6),
           Mono(fmt(value), size: 22, weight: FontWeight.w600, color: bad && value > 0 ? V35.danger : v.accentText),
           if (pct != null) ...[
-            Mono('${(pct * 100).toStringAsFixed(pct < 0.01 && pct > 0 ? 2 : 1)}%', size: 12, color: v.muted),
+            Mono('${(pct * 100).toStringAsFixed(2)}%', size: 12, color: v.muted),
             const SizedBox(height: 8),
             ClipRRect(
               borderRadius: BorderRadius.circular(6),

@@ -3,8 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../config/app_theme.dart';
 import '../../config/brand_config.dart';
 import '../../data/export_service.dart';
+import '../../data/queries.dart';
 import '../../data/registry_controller.dart';
 import '../../update/update_banner.dart';
+import '../../update/update_manager.dart';
 import '../icons/app_icons.dart';
 import '../motion/motion.dart';
 import '../motion/staggered.dart';
@@ -36,16 +38,20 @@ class _Destination {
 class _AppShellState extends State<AppShell> {
   int _index = 0;
   final _registry = RegistryController();
+  // مدير تحديث واحد للشريط والإعدادات: الفحص عند الفتح، ويدوياً من الإعدادات.
+  final _update = UpdateManager();
 
   @override
   void initState() {
     super.initState();
     _registry.init();
+    _update.start();
   }
 
   @override
   void dispose() {
     _registry.dispose();
+    _update.dispose();
     super.dispose();
   }
 
@@ -67,7 +73,7 @@ class _AppShellState extends State<AppShell> {
 
   void _settings() {
     Haptics.tick(context);
-    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SettingsPage(controller: _registry)));
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SettingsPage(controller: _registry, update: _update)));
   }
 
   @override
@@ -78,7 +84,7 @@ class _AppShellState extends State<AppShell> {
       body: Column(
         children: [
           if (_index == 0) Masthead(onSettings: _settings),
-          const UpdateBanner(),
+          UpdateBanner(manager: _update),
           Expanded(
             child: AnimatedSwitcher(
               duration: context.motionEnabled ? MotionSpecs.swap : Duration.zero,
@@ -183,9 +189,10 @@ class _BottomNav extends StatelessWidget {
 /// الإعدادات كما في v3.5: سمة الواجهة، قاعدة البيانات بأرقامها، حالة النظام،
 /// مجلد التطبيق، وإجراءات القاعدة.
 class SettingsPage extends StatelessWidget {
-  const SettingsPage({super.key, this.controller});
+  const SettingsPage({super.key, this.controller, this.update});
 
   final RegistryController? controller;
+  final UpdateManager? update;
 
   @override
   Widget build(BuildContext context) {
@@ -224,6 +231,10 @@ class SettingsPage extends StatelessWidget {
                 ),
                 if (c != null)
                   ListenableBuilder(listenable: c, builder: (context, _) => _DbSection(c: c)),
+                if (update != null) ...[
+                  const SizedBox(height: 14),
+                  UpdateSettingsCard(manager: update!),
+                ],
                 const SizedBox(height: 14),
                 V35Card(
                   child: Column(
@@ -294,6 +305,19 @@ class _DbSection extends StatelessWidget {
   const _DbSection({required this.c});
   final RegistryController c;
 
+  static String _size(int b) => b >= 1 << 30
+      ? '${(b / (1 << 30)).toStringAsFixed(2)} GB'
+      : '${(b / (1 << 20)).toStringAsFixed(b < 10 << 20 ? 1 : 0)} MB';
+
+  /// الأعداد الفعلية من القاعدة (العلاقات، الأكواد، مكوّنات التجهيز)، محفوظة ببصمة القاعدة.
+  static Future<Map<String, Object?>> _health(RegistryController c) async {
+    final hit = c.store.cached('cache:health', c.fingerprint);
+    if (hit is Map) return hit.cast<String, Object?>();
+    final h = await c.runHeavy(Q.health, key: 'health');
+    c.store.putCache('cache:health', c.fingerprint, h);
+    return h;
+  }
+
   @override
   Widget build(BuildContext context) {
     final v = context.v;
@@ -358,16 +382,41 @@ class _DbSection extends StatelessWidget {
             const CardTitle('قاعدة البيانات', icon: AppIconData.list),
             const SizedBox(height: 12),
             if (c.hasDatabase) ...[
-              Row(children: [
-                tile('المواطنون', fmt(c.personCount ?? 0)),
-                const SizedBox(width: 8),
-                tile('الحجم (م.ب)', fmt(c.dbBytes ~/ (1 << 20))),
-              ]),
-              const SizedBox(height: 8),
-              line('محرك البيانات', Text('SQLite — قراءة مباشرة من الهاتف', style: TextStyle(fontSize: 13, color: v.ink))),
-              line('الأسماء المطبّعة', badge(true, 'جاهزة', 'غير متوفرة')),
-              line('فهرس البحث الجزئي FTS5', badge(true, 'جاهز', 'غير متوفر')),
-              line('القرابة الممتدة', badge(true, 'جاهزة', 'غير متوفرة')),
+              FutureBuilder<Map<String, Object?>>(
+                future: _health(c),
+                builder: (context, snap) {
+                  final h = snap.data;
+                  String n(String k) => h == null ? '…' : fmt(h[k] as int? ?? 0);
+                  Widget state(String k, String yes, String no) =>
+                      h == null ? Text('…', style: TextStyle(color: v.muted)) : badge(h[k] == true, yes, no);
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(children: [
+                        tile('المواطنون', fmt(c.personCount ?? 0)),
+                        const SizedBox(width: 8),
+                        tile('العلاقات', n('relations')),
+                        const SizedBox(width: 8),
+                        tile('الأكواد', n('codes')),
+                      ]),
+                      const SizedBox(height: 8),
+                      line('حجم القاعدة', Mono(_size(c.dbBytes), size: 13.5, color: v.ink, weight: FontWeight.w600)),
+                      line('محرك البيانات',
+                          Text('SQLite — قراءة مباشرة من الهاتف', style: TextStyle(fontSize: 13, color: v.ink))),
+                      const SizedBox(height: 10),
+                      Row(children: [
+                        AppIcon(AppIconData.shield, size: 16, color: v.accentText),
+                        const SizedBox(width: 6),
+                        Text('حالة النظام',
+                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: v.textStrong)),
+                      ]),
+                      line('الأسماء المطبّعة', state('normalized', 'جاهزة', 'غير متوفرة')),
+                      line('فهرس البحث الجزئي FTS5', state('fts', 'جاهز', 'غير متوفر')),
+                      line('القرابة الممتدة', state('extended', 'جاهزة', 'غير متوفرة')),
+                    ],
+                  );
+                },
+              ),
             ] else
               Text('لا قاعدة على الهاتف بعد.', style: TextStyle(fontSize: 13.5, color: v.muted)),
             const SizedBox(height: 6),

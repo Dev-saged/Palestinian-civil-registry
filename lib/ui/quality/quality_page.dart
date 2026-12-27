@@ -102,7 +102,7 @@ class _QualityPageState extends State<QualityPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  CardTitle(title, icon: icon),
+                  CardTitle(title, icon: icon, sub: 'اضغط على أي خانة بسهم لعرض سجلاتها'),
                   const SizedBox(height: 12),
                   for (var k = 0; k < tiles.length; k += 2)
                     Padding(
@@ -150,9 +150,10 @@ class _QualityPageState extends State<QualityPage> {
                                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: v.textStrong)),
                             const SizedBox(height: 6),
                             Text('${fmt(p)} مواطن • ${fmt(r)} علاقة', style: TextStyle(fontSize: 13, color: v.muted)),
-                            Text('آخر فحص: ${at.day}/${at.month}/${at.year}', style: TextStyle(fontSize: 13, color: v.muted)),
+                            Text('آخر فحص: ${at.day}/${at.month}/${at.year}، ${at.hour}:${at.minute.toString().padLeft(2, '0')}',
+                                style: TextStyle(fontSize: 13, color: v.muted)),
                             const SizedBox(height: 12),
-                            ToolButton(onTap: _run, label: 'إعادة الفحص', icon: AppIconData.sort),
+                            ToolButton(onTap: _run, label: 'إعادة الفحص', icon: AppIconData.refresh),
                           ],
                         ),
                       ),

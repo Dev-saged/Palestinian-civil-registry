@@ -8,6 +8,7 @@ import '../common/people.dart';
 import '../icons/app_icons.dart';
 import '../motion/press_scale.dart';
 import '../v35/kit.dart';
+import 'tree_diagram.dart';
 
 /// شجرة العائلة بأسلوب «قائمة» في v3.5: رأس زيتي «شجرة عائلة …» وأزرار توسيع/طيّ،
 /// وكل شخص بطاقة بحرفه الأول، والزوجات صفوف نحاسية تحته، والفروع تُطوى وتُفتح.
@@ -23,6 +24,8 @@ class TreePage extends StatefulWidget {
 
 class _TreePageState extends State<TreePage> {
   bool _fromTop = true;
+  // مخطط (الافتراضي كما في الأصل) أو قائمة.
+  bool _diagram = true;
   late Future<TreeResult?> _f = _load();
   final _open = <String>{};
   Set<String> _path = {};
@@ -86,6 +89,20 @@ class _TreePageState extends State<TreePage> {
               scrollDirection: Axis.horizontal,
               child: Row(
                 children: [
+                  Container(
+                    padding: const EdgeInsets.all(3),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.06),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+                    ),
+                    child: Row(children: [
+                      seg('مخطط', _diagram, () => setState(() => _diagram = true)),
+                      const SizedBox(width: 4),
+                      seg('قائمة', !_diagram, () => setState(() => _diagram = false)),
+                    ]),
+                  ),
+                  const SizedBox(width: 10),
                   seg('من الجدّ الأول', _fromTop, () => setState(() {
                         _fromTop = true;
                         _f = _load();
@@ -114,6 +131,16 @@ class _TreePageState extends State<TreePage> {
                 if (snap.hasError) return EmptyState(title: 'تعذّر بناء الشجرة', hint: '${snap.error}');
                 final t = snap.data;
                 if (t == null) return const EmptyState(title: 'تعذّر بناء الشجرة', hint: 'لا سجل بهذا الرقم.');
+                if (_diagram) {
+                  return TreeDiagram(
+                    root: t.root,
+                    focusId: t.focusId,
+                    path: _path,
+                    open: _open,
+                    onToggle: (id) => setState(() => _open.contains(id) ? _open.remove(id) : _open.add(id)),
+                    onOpen: (id) => openPerson(context, widget.controller, id),
+                  );
+                }
                 final rows = _visible(t.root);
                 return ListView.builder(
                   padding: const EdgeInsets.fromLTRB(12, 12, 12, 32),

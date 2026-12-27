@@ -4,7 +4,10 @@ import 'package:app/config/app_theme.dart';
 import 'package:app/data/prepare_engine.dart';
 import 'package:app/data/registry_controller.dart';
 import 'package:app/data/registry_repository.dart';
+import 'package:app/ui/deceased/deceased_page.dart';
+import 'package:app/ui/favorites/favorites_page.dart';
 import 'package:app/ui/kinship/kinship_page.dart';
+import 'package:app/ui/shell/app_shell.dart';
 import 'package:app/ui/person/person_page.dart';
 import 'package:app/ui/quality/quality_page.dart';
 import 'package:app/ui/search/search_screen.dart';
@@ -14,7 +17,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sqlite3/sqlite3.dart';
 
-import 'prepare_engine_test.dart' show buildRaw, me, uc1;
+import 'prepare_engine_test.dart' show buildRaw, me, uc1, g, u;
 import 'shot_helpers.dart';
 
 /// متحكّم يجيب من قاعدة اصطناعية في نفس العزلة، لتُرسم الشاشات ببيانات.
@@ -123,6 +126,35 @@ void main() {
     await openShot(t, _app(TreePage(controller: c, id: '$me'), false));
     await settle(t);
     await shoot(t, '24-tree');
+  });
+
+  testWidgets('24c-tree-list', (t) async {
+    await openShot(t, _app(TreePage(controller: c, id: '$me'), false));
+    await settle(t);
+    await t.tap(find.text('قائمة'));
+    await settle(t);
+    await shoot(t, '24c-tree-list');
+  });
+
+  testWidgets('28-favorites', (t) async {
+    c.store.setFavorite('$me', 'عبد الله أحمد سالم الأحمد', true);
+    c.store.setFavorite('$g', 'إبراهيم سالم سالم الأحمد', true);
+    c.store.setFavorite('$u', 'يوسف إبراهيم سالم الأحمد', true);
+    await openShot(t, _app(FavoritesPage(controller: c), false));
+    await settle(t);
+    await shoot(t, '28-favorites');
+  });
+
+  testWidgets('29-deceased', (t) async {
+    await openShot(t, _app(DeceasedPage(controller: c), false));
+    await settle(t);
+    await shoot(t, '29-deceased');
+  });
+
+  testWidgets('30-settings-data', (t) async {
+    await openShot(t, _app(SettingsPage(controller: c), false));
+    await settle(t);
+    await shoot(t, '30-settings-data');
   });
 
   testWidgets('25-kinship', (t) async {

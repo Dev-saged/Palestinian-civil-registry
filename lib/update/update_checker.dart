@@ -7,6 +7,9 @@ import '../config/brand_config.dart';
 /// رقم البناء يُمرَّر وقت البناء: --dart-define=VERSION_CODE=n
 const int currentVersionCode = int.fromEnvironment('VERSION_CODE', defaultValue: 0);
 
+/// اسم الإصدار الحالي: --dart-define=VERSION_NAME=x.y.z (يضعه build.yml).
+const String currentVersionName = String.fromEnvironment('VERSION_NAME', defaultValue: '');
+
 class UpdateInfo {
   const UpdateInfo({required this.version, required this.code, required this.apkUrl, required this.notes, this.sha256 = ''});
 
@@ -27,12 +30,20 @@ class UpdateChecker {
   static Uri get _jsonUrl =>
       Uri.parse('https://github.com/${BrandConfig.githubRepo}/releases/latest/download/version.json');
 
-  Future<UpdateInfo?> check() async {
+  Future<UpdateInfo?> check() async => (await probe()).$1;
+
+  /// مثل [check] مع معرفة هل وصلنا للخادم أصلاً: (التحديث أو null، وصلنا؟).
+  Future<(UpdateInfo?, bool)> probe() async {
+    final String body;
     try {
-      final body = await fetch(_jsonUrl).timeout(const Duration(seconds: 8));
-      return parse(body, currentCode, BrandConfig.githubRepo);
+      body = await fetch(_jsonUrl).timeout(const Duration(seconds: 8));
     } catch (_) {
-      return null;
+      return (null, false);
+    }
+    try {
+      return (parse(body, currentCode, BrandConfig.githubRepo), true);
+    } catch (_) {
+      return (null, true);
     }
   }
 
