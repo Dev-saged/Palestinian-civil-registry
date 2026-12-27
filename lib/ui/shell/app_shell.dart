@@ -8,7 +8,6 @@ import '../../update/update_banner.dart';
 import '../icons/app_icons.dart';
 import '../motion/motion.dart';
 import '../motion/staggered.dart';
-import '../common/people.dart';
 import '../favorites/favorites_page.dart';
 import '../kinship/kinship_page.dart';
 import '../quality/quality_page.dart';
